@@ -1,0 +1,115 @@
+"""End-to-end API flow on a fresh temporary database seeded with the simulated dataset."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db
+from app.indicators.dataset import invalidate_dataset
+
+
+@pytest.fixture(scope="module")
+def client(tmp_path_factory):
+    path = tmp_path_factory.mktemp("db") / "test.db"
+    db.configure(f"sqlite:///{path}")
+    invalidate_dataset()
+    from app.main import app
+
+    with TestClient(app) as c:
+        yield c
+    invalidate_dataset()
+
+
+DEF = {"root": {"kind": "group", "id": "root", "logic": "AND", "children": [
+    {"kind": "compare", "id": "a", "type": "hard", "left": {"type": "metric", "metric": "roe"}, "operator": ">=",
+     "right": {"type": "constant", "value": 30}},
+    {"kind": "compare", "id": "b", "type": "soft", "weight": 2, "left": {"type": "metric", "metric": "debt_ratio"},
+     "operator": "<", "right": {"type": "constant", "value": 40}},
+]}}
+
+
+def test_meta_and_dataset_labelled_simulated(client):
+    d = client.get("/api/meta/dataset").json()
+    assert d["is_simulated"] is True and d["company_count"] == 63
+    assert d["ai"]["mode"] in ("demo", "llm")
+    m = client.get("/api/meta/metrics").json()["metrics"]
+    assert any(x["key"] == "roic" and "NOPAT" in x["formula"] for x in m)
+    assert "$defs" in client.get("/api/meta/rule-schema").json()["schema"]
+
+
+def test_strategy_crud_versions_and_run(client):
+    presets = client.get("/api/strategies").json()["strategies"]
+    assert len(presets) == 4
+    r = client.post("/api/strategies", json={"name": "測試", "description": "", "definition": DEF})
+    assert r.status_code == 201
+    sid = r.json()["id"]
+    d2 = {**DEF, "root": {**DEF["root"], "children": DEF["root"]["children"][:1]}}
+    assert client.put(f"/api/strategies/{sid}", json={"name": "測試", "description": "改", "definition": d2}).json()["version"] == 2
+    vs = client.get(f"/api/strategies/{sid}/versions").json()["versions"]
+    assert [v["version"] for v in vs] == [2, 1]
+    assert client.post(f"/api/strategies/{sid}/restore/1").json()["version"] == 3
+    run = client.post(f"/api/strategies/{sid}/run").json()
+    assert run["summary"]["universe_size"] == 63
+    assert sum(run["summary"]["counts"].values()) == 63
+    assert client.get(f"/api/runs/{run['id']}").json()["strategy_version"] == 3
+    dup = client.post(f"/api/strategies/{sid}/duplicate").json()
+    assert dup["name"].endswith("（複本）")
+    assert client.delete(f"/api/strategies/{dup['id']}").status_code == 204
+    assert client.get(f"/api/strategies/{dup['id']}").status_code == 404
+
+
+def test_invalid_definition_rejected_on_save(client):
+    bad = {"root": {"kind": "group", "id": "root", "children": [
+        {"kind": "compare", "id": "x", "left": {"type": "metric", "metric": "nope"}, "operator": ">",
+         "right": {"type": "constant", "value": 1}}]}}
+    r = client.post("/api/strategies", json={"name": "x", "definition": bad})
+    assert r.status_code == 422
+    assert r.json()["detail"]["validation"]["errors"]
+
+
+def test_preview_diagnose_explain(client):
+    p = client.post("/api/screen/preview", json={"definition": DEF}).json()
+    assert p["validation"]["valid"] and p["universe_size"] == 63
+    full = [r for r in p["results"] if r["classification"] == "full"]
+    for r in full:
+        assert all(c["status"] == "pass" for c in r["conditions"])
+    dg = client.post("/api/screen/diagnose", json={"definition": DEF}).json()
+    assert "suggestions" in dg and dg["note"]
+    code = p["results"][0]["code"]
+    ex = client.post("/api/screen/explain", json={"definition": DEF, "code": code}).json()
+    assert ex["explanation"]["items"][0]["trace"]["formula"]
+    assert "模擬資料" in ex["explanation"]["disclaimer"]
+
+
+def test_company_detail_compare_watchlist(client):
+    lst = client.get("/api/companies", params={"industry": "半導體業"}).json()["companies"]
+    code = lst[0]["code"]
+    d = client.get(f"/api/companies/{code}").json()
+    assert d["company"]["is_simulated"] and d["annual"]["metrics"]["roe"]
+    assert client.get(f"/api/companies/{code}/summary").json()["mode"] == "template"
+    cmp_ = client.post("/api/compare", json={"codes": [lst[0]["code"], lst[1]["code"]], "definition": DEF}).json()
+    assert len(cmp_["companies"]) == 2 and "strategy" in cmp_["companies"][0]
+    assert client.post("/api/watchlist", json={"code": code}).status_code == 201
+    assert client.get("/api/watchlist").json()["items"][0]["code"] == code
+    assert client.delete(f"/api/watchlist/{code}").status_code == 204
+
+
+def test_ai_parse_demo_mode_never_saves(client, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", "")
+    before = len(client.get("/api/strategies").json()["strategies"])
+    out = client.post("/api/ai/parse", json={"text": "ROE 大於 15%，營收穩定成長"}).json()
+    assert out["mode"] == "demo" and out["requires_confirmation"]
+    assert out["nodes"] and out["clarifications"]
+    assert len(client.get("/api/strategies").json()["strategies"]) == before
+
+
+def test_research_logging_requires_consent(client):
+    ev = {"session_id": "abcdefgh-1234", "event_type": "rule_edited", "payload": {"x": 1}}
+    assert client.post("/api/research/events", json=ev).json()["stored"] is False
+    client.put("/api/settings/research", json={"consent": True})
+    assert client.post("/api/research/events", json=ev).json()["stored"] is True
+    exp = client.get("/api/research/export").json()
+    assert exp[0]["participant"] != "abcdefgh-1234"  # pseudonymised
+    assert client.delete("/api/research/events").json()["deleted"] == 1
+    client.put("/api/settings/research", json={"consent": False})

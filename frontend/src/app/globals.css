@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+/* Design tokens. Chart colours follow the validated reference palette (dataviz skill):
+   categorical slots in fixed order, status colours reserved and always paired with icon + label. */
+@theme {
+  --font-sans: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+  --color-page: #f7f7f8;
+  --color-surface: #ffffff;
+  --color-ink: #191919;
+  --color-ink-2: #555555;
+  --color-ink-3: #808080;
+  --color-line: #e5e5e7;
+  --color-line-strong: #d4d4d8;
+  --color-accent: #1b64be;
+  --color-accent-soft: #e8f1fc;
+  --color-good: #0aac23;
+  --color-good-ink: #006c10;
+  --color-warn: #fbb315;
+  --color-warn-ink: #8a5a00;
+  --color-bad: #dc3c3d;
+  --color-bad-ink: #b42324;
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+  --color-series-3: #00b894;
+  --color-series-4: #f2a600;
+  --color-series-5: #ee7fac;
+  --color-series-6: #008a17;
+}
+
+html, body { height: 100%; }
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+.tabular { font-variant-numeric: tabular-nums; }

@@ -1,0 +1,194 @@
+"""ORM models (database schema). See docs/ARCHITECTURE.md for the ER description.
+
+Monetary amounts are stored in **thousand NTD (千元)**, the unit used by TWSE/TPEx/MOPS.
+Share counts are stored in **thousand shares (千股)**. Per-share values are in NTD.
+Quarterly flow items (revenue, net income, cash flows...) are **single-quarter** values; the
+collector de-accumulates the year-to-date figures published by MOPS.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+# Raw statement fields. Single source of truth: the indicator registry and the mock generator use it.
+RAW_FIELDS: dict[str, tuple[str, str, str]] = {
+    # key: (中文名稱, 報表, 單位)
+    "revenue": ("營業收入", "income", "千元"),
+    "cost_of_revenue": ("營業成本", "income", "千元"),
+    "gross_profit": ("營業毛利", "income", "千元"),
+    "operating_income": ("營業利益", "income", "千元"),
+    "non_operating_income": ("營業外收入及支出", "income", "千元"),
+    "interest_expense": ("利息費用", "income", "千元"),
+    "pretax_income": ("稅前淨利", "income", "千元"),
+    "income_tax": ("所得稅費用", "income", "千元"),
+    "net_income": ("稅後淨利", "income", "千元"),
+    "eps": ("每股盈餘 EPS", "income", "元"),
+    "total_assets": ("總資產", "balance", "千元"),
+    "total_liabilities": ("總負債", "balance", "千元"),
+    "equity": ("股東權益", "balance", "千元"),
+    "current_assets": ("流動資產", "balance", "千元"),
+    "current_liabilities": ("流動負債", "balance", "千元"),
+    "cash": ("現金及約當現金", "balance", "千元"),
+    "inventory": ("存貨", "balance", "千元"),
+    "accounts_receivable": ("應收帳款", "balance", "千元"),
+    "interest_bearing_debt": ("有息負債", "balance", "千元"),
+    "operating_cash_flow": ("營業活動現金流", "cashflow", "千元"),
+    "investing_cash_flow": ("投資活動現金流", "cashflow", "千元"),
+    "financing_cash_flow": ("籌資活動現金流", "cashflow", "千元"),
+    "capex": ("資本支出", "cashflow", "千元"),
+    "shares_outstanding": ("流通在外股數", "market", "千股"),
+    "close_price": ("期末收盤價", "market", "元"),
+    "cash_dividend_per_share": ("每股現金股利", "market", "元"),
+}
+
+
+class Company(Base):
+    __tablename__ = "companies"
+
+    code: Mapped[str] = mapped_column(String(16), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64))
+    industry: Mapped[str] = mapped_column(String(32), index=True)
+    market: Mapped[str] = mapped_column(String(8))  # 上市 / 上櫃
+    description: Mapped[str] = mapped_column(Text, default="")
+    is_simulated: Mapped[bool] = mapped_column(Boolean, default=False)
+    data_source: Mapped[str] = mapped_column(String(32), default="simulated")
+
+    statements: Mapped[list[FinancialStatement]] = relationship(back_populates="company", cascade="all, delete-orphan")
+
+
+class FinancialStatement(Base):
+    __tablename__ = "financial_statements"
+    __table_args__ = (UniqueConstraint("company_code", "period_type", "fiscal_year", "fiscal_quarter"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    company_code: Mapped[str] = mapped_column(ForeignKey("companies.code", ondelete="CASCADE"), index=True)
+    period_type: Mapped[str] = mapped_column(String(10))  # annual / quarterly
+    fiscal_year: Mapped[int] = mapped_column(Integer)
+    fiscal_quarter: Mapped[int] = mapped_column(Integer, default=0)  # 0 for annual
+    period_end: Mapped[date] = mapped_column(Date)
+    announce_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    data_source: Mapped[str] = mapped_column(String(32), default="simulated")
+    is_simulated: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    revenue: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cost_of_revenue: Mapped[float | None] = mapped_column(Float, nullable=True)
+    gross_profit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    operating_income: Mapped[float | None] = mapped_column(Float, nullable=True)
+    non_operating_income: Mapped[float | None] = mapped_column(Float, nullable=True)
+    interest_expense: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pretax_income: Mapped[float | None] = mapped_column(Float, nullable=True)
+    income_tax: Mapped[float | None] = mapped_column(Float, nullable=True)
+    net_income: Mapped[float | None] = mapped_column(Float, nullable=True)
+    eps: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_assets: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_liabilities: Mapped[float | None] = mapped_column(Float, nullable=True)
+    equity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    current_assets: Mapped[float | None] = mapped_column(Float, nullable=True)
+    current_liabilities: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cash: Mapped[float | None] = mapped_column(Float, nullable=True)
+    inventory: Mapped[float | None] = mapped_column(Float, nullable=True)
+    accounts_receivable: Mapped[float | None] = mapped_column(Float, nullable=True)
+    interest_bearing_debt: Mapped[float | None] = mapped_column(Float, nullable=True)
+    operating_cash_flow: Mapped[float | None] = mapped_column(Float, nullable=True)
+    investing_cash_flow: Mapped[float | None] = mapped_column(Float, nullable=True)
+    financing_cash_flow: Mapped[float | None] = mapped_column(Float, nullable=True)
+    capex: Mapped[float | None] = mapped_column(Float, nullable=True)
+    shares_outstanding: Mapped[float | None] = mapped_column(Float, nullable=True)
+    close_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cash_dividend_per_share: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    company: Mapped[Company] = relationship(back_populates="statements")
+
+
+class Strategy(Base):
+    __tablename__ = "strategies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(32), default="custom")
+    definition: Mapped[dict] = mapped_column(JSON)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    versions: Mapped[list[StrategyVersion]] = relationship(
+        back_populates="strategy", cascade="all, delete-orphan", order_by="StrategyVersion.version"
+    )
+
+
+class StrategyVersion(Base):
+    __tablename__ = "strategy_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    strategy_id: Mapped[int] = mapped_column(ForeignKey("strategies.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(Text, default="")
+    definition: Mapped[dict] = mapped_column(JSON)
+    change_note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    strategy: Mapped[Strategy] = relationship(back_populates="versions")
+
+
+class AnalysisRun(Base):
+    __tablename__ = "analysis_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    strategy_id: Mapped[int | None] = mapped_column(ForeignKey("strategies.id", ondelete="SET NULL"), nullable=True)
+    strategy_name: Mapped[str] = mapped_column(String(80))
+    strategy_version: Mapped[int] = mapped_column(Integer, default=1)
+    definition: Mapped[dict] = mapped_column(JSON)
+    summary: Mapped[dict] = mapped_column(JSON)
+    results: Mapped[list] = mapped_column(JSON)
+    dataset_label: Mapped[str] = mapped_column(String(64), default="")
+    run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WatchlistItem(Base):
+    __tablename__ = "watchlist"
+
+    code: Mapped[str] = mapped_column(ForeignKey("companies.code", ondelete="CASCADE"), primary_key=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ResearchEvent(Base):
+    """Interaction log for user studies. Only written when the user has given consent."""
+
+    __tablename__ = "research_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(String(64), index=True)  # random, anonymous
+    event_type: Mapped[str] = mapped_column(String(48), index=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
+
+
+class DataSyncLog(Base):
+    __tablename__ = "data_sync_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16))
+    message: Mapped[str] = mapped_column(Text, default="")
+    record_count: Mapped[int] = mapped_column(Integer, default=0)
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
