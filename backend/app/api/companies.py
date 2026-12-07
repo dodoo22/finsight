@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from datetime import date
+
+import httpx
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -7,6 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import dataset_dep, parse_definition, session_dep
+from app.backtest.pnl import PnlError, simulate
+from app.config import get_settings
+from app.data import finmind
 from app.explain.explainer import explain_result
 from app.indicators.dataset import Dataset
 from app.indicators.registry import METRICS
@@ -127,6 +133,41 @@ def company_detail(code: str, ds: Dataset = Depends(dataset_dep), session: Sessi
         "peers": peers,
         "latest_annual": ds.label_at("annual", i),
     }
+
+
+def _market_rows(code: str) -> tuple[list[dict], list[dict]]:
+    """Daily closes and dividend records for one company: the import's cache, fetched once if missing."""
+    client = finmind.FinMindClient(token=get_settings().finmind_token)
+    try:
+        return (client.get("TaiwanStockPrice", code, finmind.START_DATE),
+                client.get("TaiwanStockDividend", code, finmind.START_DATE))
+    except finmind.QuotaExceeded:
+        raise HTTPException(503, "FinMind 每小時請求額度已用完（背景匯入正在使用），請稍後再試。")
+    except (finmind.FinMindError, httpx.HTTPError) as e:
+        raise HTTPException(502, f"無法取得股價資料：{e}")
+
+
+@router.get("/companies/{code}/pnl")
+def company_pnl(code: str, buy: date, sell: date | None = None, amount: float | None = None,
+                shares: int | None = None, fees: bool = True, dividends: bool = True,
+                ds: Dataset = Depends(dataset_dep)):
+    """Historical what-if: buy on `buy`, sell on `sell` (default: latest close). Real prices only."""
+    c = ds.companies.get(code)
+    if c is None:
+        raise HTTPException(404, "找不到公司")
+    if ds.source != finmind.SOURCE:
+        raise HTTPException(409, "預估損益需要真實股價。目前使用模擬資料，請到「設定 → 資料來源」切換為 FinMind 真實資料。")
+    prices, divs = _market_rows(code)
+    par_known = not c.name.endswith("*")
+    try:
+        result = simulate(prices, divs, buy, sell, amount=amount, shares=shares,
+                          include_fees=fees, include_dividends=dividends)
+    except PnlError as e:
+        raise HTTPException(422, str(e))
+    if not par_known and any(e["type"] == "stock" for e in result["dividends"]["events"]):
+        result["notes"].append("此公司每股面額不是 10 元，股票股利配股數以面額 10 元估算，可能有誤差。")
+    return {"company": {"code": c.code, "name": c.name, "industry": c.industry, "market": c.market},
+            "data_source": "FinMind 真實股價（未還原收盤價）", "is_simulated": False, **result}
 
 
 class EvalBody(BaseModel):

@@ -14,6 +14,7 @@ const NAV = [
   { href: "/explore", label: "企業探索" },
   { href: "/analysis", label: "財報分析" },
   { href: "/compare", label: "企業比較" },
+  { href: "/pnl", label: "損益試算" },
   { href: "/watchlist", label: "收藏" },
   { href: "/history", label: "分析紀錄" },
   { href: "/settings", label: "設定" },

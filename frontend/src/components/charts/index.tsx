@@ -6,7 +6,7 @@
 
 import {
   Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar,
-  RadarChart as RRadarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  RadarChart as RRadarChart, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { fmt, fmtNumberShort } from "@/lib/format";
 import { useAppearance } from "@/lib/providers";
@@ -69,6 +69,35 @@ export function TrendChart({ series, unit, height = 220, zeroLine }: { series: S
           <Line key={s.key} type="linear" dataKey={s.key} name={s.label} stroke={c.series[i % c.series.length]} strokeWidth={2}
             dot={{ r: 4, strokeWidth: 2, stroke: c.dot, fill: c.series[i % c.series.length] }} activeDot={{ r: 5 }} connectNulls={false} {...ANIM} />
         ))}
+      </LineChart>
+    </ResponsiveContainer>
+  );
+}
+
+/** Daily close with the holding period shaded and the buy / sell fills marked (labelled, not colour-coded). */
+export function PriceChart({ data, buy, sell, height = 260 }:
+  { data: { date: string; close: number }[]; buy: { date: string; price: number }; sell: { date: string; price: number }; height?: number }) {
+  const c = useChartTheme();
+  const line = c.series[0];
+  const mark = (label: string) => ({ value: label, position: "top" as const, fill: c.ink2, fontSize: 12, fontWeight: 600, offset: 10 });
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <LineChart data={data} margin={{ top: 22, right: 16, bottom: 0, left: 0 }}>
+        <CartesianGrid stroke={c.grid} vertical={false} />
+        <XAxis dataKey="date" tick={c.tick} tickLine={false} axisLine={{ stroke: c.axis }} minTickGap={48}
+          tickFormatter={(d: string) => d.slice(0, 7).replace("-", "/")} />
+        <YAxis tick={c.tick} tickLine={false} axisLine={false} width={56} domain={["auto", "auto"]}
+          tickFormatter={(v: number) => v.toLocaleString("zh-TW")} />
+        <ReferenceArea x1={buy.date} x2={sell.date} fill={line} fillOpacity={0.06} ifOverflow="extendDomain" />
+        <Tooltip cursor={{ stroke: c.axis }} content={({ active, payload, label }) => active && payload?.length ? (
+          <div className="pop rounded-xl px-3 py-2 text-xs">
+            <div className="mb-0.5 font-medium text-ink">{String(label)}</div>
+            <div className="text-ink-2">收盤價 <span className="tabular font-semibold text-ink">{Number(payload[0].value).toLocaleString("zh-TW")}</span> 元</div>
+          </div>
+        ) : null} />
+        <Line type="linear" dataKey="close" name="收盤價" stroke={line} strokeWidth={2} dot={false} activeDot={{ r: 4 }} {...ANIM} />
+        <ReferenceDot x={buy.date} y={buy.price} r={5} fill={c.dot} stroke={line} strokeWidth={2} label={mark("買進")} />
+        <ReferenceDot x={sell.date} y={sell.price} r={5} fill={line} stroke={c.dot} strokeWidth={2} label={mark("賣出")} />
       </LineChart>
     </ResponsiveContainer>
   );

@@ -142,3 +142,24 @@ def test_data_sources_are_isolated_and_switchable(client):
     assert client.put("/api/data/source", json={"source": "nope"}).status_code == 422
     assert client.put("/api/data/source", json={"source": "simulated"}).status_code == 200
     assert client.get("/api/meta/dataset").json()["company_count"] == 63
+
+
+def test_pnl_needs_real_prices_and_validates(client, monkeypatch):
+    from app.api import companies as api_companies
+
+    code = client.get("/api/companies").json()["companies"][0]["code"]
+    r = client.get(f"/api/companies/{code}/pnl", params={"buy": "2024-01-02", "amount": 100000})
+    assert r.status_code == 409 and "模擬資料" in r.json()["detail"]  # simulated data never gets a P&L
+
+    prices = [{"date": "2024-01-02", "close": 100.0}, {"date": "2025-01-02", "close": 120.0}]
+    monkeypatch.setattr(api_companies, "_market_rows", lambda c: (prices, []))
+    assert client.put("/api/data/source", json={"source": "finmind"}).status_code == 200
+    try:
+        r = client.get("/api/companies/9901/pnl", params={"buy": "2024-01-02", "shares": 1000, "fees": False})
+        assert r.status_code == 200
+        d = r.json()
+        assert d["pnl"] == 20000 and d["is_simulated"] is False and d["company"]["code"] == "9901"
+        bad = client.get("/api/companies/9901/pnl", params={"buy": "2025-06-01", "shares": 10})
+        assert bad.status_code == 422 and "晚於最後一筆" in bad.json()["detail"]
+    finally:
+        client.put("/api/data/source", json={"source": "simulated"})
