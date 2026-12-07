@@ -1,9 +1,9 @@
 "use client";
 
 import { Bookmark, BookmarkCheck, ShoppingCart, ChevronDown, ChevronRight, Columns3, Sparkles } from "lucide-react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { use, useEffect, useState } from "react";
+import { QuickBuy } from "@/components/paper/QuickBuy";
 import { BarTrend, GroupedBars, PercentileRadar, TrendChart } from "@/components/charts";
 import { Badge, Button, Card, cn, Empty, ErrorBox, Loading, RiskBadge, RiseTitle, Select, SimNotice, StatusBadge, Tabs, Td, Th } from "@/components/ui";
 import { del, post } from "@/lib/api";
@@ -34,6 +34,7 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
   const { data, error, reload } = useApi<Detail>(`/api/companies/${code}`);
   const strategies = useApi<{ strategies: StrategySummary[] }>("/api/strategies");
   const [freq, setFreq] = useState<"annual" | "quarterly">("annual");
+  const [buying, setBuying] = useState(false);
   const compare = useCompare();
 
   useEffect(() => { logEvent("company_viewed", { code, strategy_id: strategyId }); }, [code, strategyId]);
@@ -64,12 +65,18 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
           <Button onClick={async () => { if (data.watchlisted) await del(`/api/watchlist/${code}`); else await post("/api/watchlist", { code }); reload(); }}>
             {data.watchlisted ? <BookmarkCheck className="h-3.5 w-3.5 text-accent" /> : <Bookmark className="h-3.5 w-3.5" />}{data.watchlisted ? "已收藏" : "收藏"}
           </Button>
-          <Link href={`/pnl?code=${code}`}><Button><ShoppingCart className="h-3.5 w-3.5" />模擬買入</Button></Link>
+          <Button variant={buying ? "primary" : "secondary"} onClick={() => setBuying((b) => !b)}><ShoppingCart className="h-3.5 w-3.5" />模擬買入</Button>
           <Button onClick={() => compare.toggle(code)} disabled={!compare.has(code) && compare.codes.length >= MAX_COMPARE}>
             <Columns3 className="h-3.5 w-3.5" />{compare.has(code) ? "已加入比較" : "加入比較"}
           </Button>
         </div>
       </div>
+
+      {buying && (
+        <div className="pane mb-4 px-5 py-3.5">
+          <QuickBuy code={code} name={c.name} onClose={() => setBuying(false)} />
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
         {strategyId ? <StrategyFit code={code} strategyId={Number(strategyId)} /> : (

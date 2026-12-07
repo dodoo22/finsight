@@ -21,7 +21,7 @@ from app.api.deps import dataset_dep, session_dep
 from app.backtest.pnl import PnlError, clean_prices, simulate
 from app.data import finmind
 from app.indicators.dataset import Dataset
-from app.models import PaperTrade
+from app.models import AnalysisRun, PaperTrade
 
 router = APIRouter(prefix="/api/paper", tags=["paper"])
 
@@ -43,7 +43,10 @@ def _run(t: PaperTrade) -> dict:
 def _row(t: PaperTrade) -> dict:
     base = {"id": t.id, "code": t.code, "name": t.name, "status": "closed" if t.sell_date else "open",
             "shares": t.shares, "include_fees": t.include_fees, "include_dividends": t.include_dividends,
-            "note": t.note, "created_at": t.created_at.isoformat()}
+            "note": t.note, "created_at": t.created_at.isoformat(),
+            "source": None if t.run_id is None and not t.strategy_name else {
+                "run_id": t.run_id, "strategy_name": t.strategy_name, "classification": t.classification or None,
+                "score": t.score}}
     try:
         r = _run(t)
     except PnlError as e:
@@ -84,6 +87,7 @@ class BuyBody(BaseModel):
     include_fees: bool = True
     include_dividends: bool = True
     note: str = Field(default="", max_length=200)
+    run_id: int | None = None  # bought from this analysis run's results (verdict and score are copied from it)
     preview: bool = False  # true: only show the order, do not save
 
 
@@ -106,8 +110,17 @@ def buy(body: BuyBody, ds: Dataset = Depends(dataset_dep), session: Session = De
     order = {"code": c.code, "name": c.name, **r["buy"]}
     if body.preview:
         return {"order": order, "saved": False}
+    src = {}
+    if body.run_id is not None:
+        run = session.get(AnalysisRun, body.run_id)
+        if run is None:
+            raise HTTPException(404, "找不到這次分析紀錄")
+        hit = next((x for x in run.results if x.get("code") == c.code), {})
+        src = {"run_id": run.id, "strategy_name": run.strategy_name,
+               "classification": hit.get("classification", ""), "score": hit.get("score")}
     t = PaperTrade(code=c.code, name=c.name, buy_date=date.fromisoformat(r["buy"]["date"]), shares=r["buy"]["shares"],
-                   include_fees=body.include_fees, include_dividends=body.include_dividends, note=body.note.strip())
+                   include_fees=body.include_fees, include_dividends=body.include_dividends, note=body.note.strip(),
+                   **src)
     session.add(t)
     session.commit()
     return {"order": order, "saved": True, "trade": _row(t)}

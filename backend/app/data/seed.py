@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select, text
 from sqlalchemy.orm import Session
 
 from app import db
@@ -22,8 +22,23 @@ from app.strategies import service
 from app.strategies.presets import PRESETS
 
 
+# columns added after a table first shipped: (table, column, DDL type and default). create_all() only makes
+# missing tables, so existing databases get these via ALTER TABLE; nothing is dropped or rewritten.
+ADDED_COLUMNS = [
+    ("paper_trades", "run_id", "INTEGER"),
+    ("paper_trades", "strategy_name", "VARCHAR(80) NOT NULL DEFAULT ''"),
+    ("paper_trades", "classification", "VARCHAR(16) NOT NULL DEFAULT ''"),
+    ("paper_trades", "score", "FLOAT"),
+]
+
+
 def create_tables() -> None:
     db.Base.metadata.create_all(db.engine)
+    insp = inspect(db.engine)
+    with db.engine.begin() as conn:
+        for table, col, ddl in ADDED_COLUMNS:
+            if insp.has_table(table) and col not in {c["name"] for c in insp.get_columns(table)}:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
 
 
 def seed_mock_data(session: Session, seed: int) -> int:

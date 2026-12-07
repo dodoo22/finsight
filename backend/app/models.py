@@ -180,6 +180,11 @@ class PaperTrade(Base):
     include_dividends: Mapped[bool] = mapped_column(Boolean, default=True)
     sell_date: Mapped[date | None] = mapped_column(Date, nullable=True)  # set by a simulated sale
     note: Mapped[str] = mapped_column(Text, default="")
+    # where the idea came from: an analysis run, with the verdict and score the stock had there (snapshot)
+    run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    strategy_name: Mapped[str] = mapped_column(String(80), default="")
+    classification: Mapped[str] = mapped_column(String(16), default="")
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

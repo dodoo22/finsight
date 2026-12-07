@@ -18,6 +18,7 @@ interface Trade {
   include_fees: boolean; include_dividends: boolean; error: string | null;
   buy?: Fill; sell?: { date: string; price: number; shares: number; value: number; fee: number; tax: number; proceeds: number };
   dividends_cash?: number; pnl?: number; return_pct?: number; holding_days?: number; last_price_date?: string;
+  source: { run_id: number | null; strategy_name: string; classification: string | null; score: number | null } | null;
 }
 interface Totals {
   count: number; open_count: number; closed_count: number; cost: number; open_cost: number; open_value: number;
@@ -240,7 +241,10 @@ function TradeTable({ trades, closed, selected, onSelect, reload }:
           {trades.map((t) => (
             <Fragment key={t.id}>
               <tr className={cn("row-hover cursor-pointer", selected === t.id && "bg-well")} onClick={() => onSelect(t.id)}>
-                <Td className="pl-5"><span className="tabular text-ink-3">{t.code}</span> <span className="font-medium">{t.name}</span></Td>
+                <Td className="pl-5">
+                  <span className="tabular text-ink-3">{t.code}</span> <span className="font-medium">{t.name}</span>
+                  {t.source && <SourceLine source={t.source} />}
+                </Td>
                 {t.error || !t.buy || !t.sell ? (
                   <Td colSpan={cols - 2} className="text-[13px] text-warn-ink">無法計算：{t.error}</Td>
                 ) : (<>
@@ -277,6 +281,19 @@ function TradeTable({ trades, closed, selected, onSelect, reload }:
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+const CLASS_TEXT: Record<string, string> = { full: "完全符合", partial: "部分符合", insufficient: "資料不足", fail: "不符合" };
+
+/** Where the idea came from: the analysis run, with the verdict and score at the time of purchase. */
+function SourceLine({ source }: { source: NonNullable<Trade["source"]> }) {
+  const text = [`來自「${source.strategy_name}」`, source.classification && CLASS_TEXT[source.classification],
+    source.score !== null && `${source.score.toFixed(1)} 分`].filter(Boolean).join("・");
+  return (
+    <div className="text-[12px] text-ink-3">
+      {source.run_id ? <Link href={`/analysis?run=${source.run_id}`} onClick={(e) => e.stopPropagation()} className="hover:text-ink hover:underline">{text}</Link> : text}
     </div>
   );
 }

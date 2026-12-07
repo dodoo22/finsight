@@ -99,7 +99,7 @@ export function AnalysisView() {
               </ul>
             </Card>
           </div>
-          <ResultsTable rows={r.results} watchlist={watchSet} onWatchChange={watch.reload}
+          <ResultsTable rows={r.results} runId={r.id} watchlist={watchSet} onWatchChange={watch.reload}
             strategyParam={r.strategy_id ? `?strategy=${r.strategy_id}` : undefined} />
           <p className="mt-3 text-[12px] text-ink-3">本結果依您設定的條件由程式計算，僅供研究參考，不構成任何投資建議。</p>
         </>

@@ -183,6 +183,16 @@ def test_paper_trading_buy_now_check_later(client, monkeypatch):
         a = client.post("/api/paper/trades", json=body).json()["trade"]
         b = client.post("/api/paper/trades", json={**body, "shares": 50, "amount": None}).json()["trade"]
         assert a["status"] == "open" and a["pnl"] == 0 and a["holding_days"] == 0  # just bought, no fees here
+        assert a["source"] is None
+
+        sid = client.get("/api/strategies").json()["strategies"][0]["id"]
+        run = client.post(f"/api/strategies/{sid}/run").json()  # a run on the (patched) FinMind dataset
+        hit = next(x for x in client.get(f"/api/runs/{run['id']}").json()["results"] if x["code"] == "9901")
+        c = client.post("/api/paper/trades", json={**body, "run_id": run["id"]}).json()["trade"]
+        assert c["source"]["run_id"] == run["id"] and c["source"]["classification"] == hit["classification"]
+        assert c["source"]["score"] == hit["score"] and c["source"]["strategy_name"]
+        assert client.post("/api/paper/trades", json={**body, "run_id": 999999}).status_code == 404
+        assert client.delete(f"/api/paper/trades/{c['id']}").status_code == 204
 
         prices.append({"date": "2024-06-03", "close": 80.0})  # later: come back and look
         s = client.post(f"/api/paper/trades/{b['id']}/sell").json()["trade"]

@@ -1,8 +1,9 @@
 "use client";
 
-import { Bookmark, BookmarkCheck, ChevronDown, ChevronRight, Columns3 } from "lucide-react";
+import { Bookmark, BookmarkCheck, ChevronDown, ChevronRight, Columns3, ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
+import { QuickBuy } from "@/components/paper/QuickBuy";
 import { Badge, Button, cn, Input, RiskBadge, Select, StatusBadge, Tabs, Td, Th } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { fmt } from "@/lib/format";
@@ -29,14 +30,17 @@ const COLS: { key: string; label: string; unit: string; get: (r: ResultRow) => n
   { key: "dividend_yield", label: "殖利率", unit: "percent", get: (r) => r.key_metrics.dividend_yield },
 ];
 
-export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam }: {
+export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam, runId }: {
   rows: ResultRow[]; watchlist: Set<string>; onWatchChange?: () => void; strategyParam?: string;
+  /** stored run: enables 模擬買入 per row, and the trade remembers this run */
+  runId?: number;
 }) {
   const [tab, setTab] = useState<"all" | Classification>("all");
   const [q, setQ] = useState("");
   const [industry, setIndustry] = useState("");
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [buying, setBuying] = useState<string | null>(null);
   const compare = useCompare();
 
   const counts = useMemo(() => {
@@ -119,7 +123,7 @@ export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam }: 
                       </button>
                     </Td>
                     <Td className="tabular text-ink-3">{r.rank}</Td>
-                    <Td>
+                    <Td className="whitespace-nowrap">
                       <Link href={`/companies/${r.code}${strategyParam ?? ""}`} className="font-medium hover:text-accent">
                         <span className="tabular text-ink-3">{r.code}</span> {r.name}
                       </Link>
@@ -145,6 +149,12 @@ export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam }: 
                     <Td className="text-right">
                       <div className="flex justify-end gap-1">
                         <Link href={`/companies/${r.code}${strategyParam ?? ""}`}><Button size="sm">詳細分析</Button></Link>
+                        {runId !== undefined && (
+                          <Button size="sm" variant={buying === r.code ? "primary" : "secondary"} onClick={() => setBuying(buying === r.code ? null : r.code)}
+                            title="以最新收盤價模擬買入，加入模擬持股">
+                            <ShoppingCart className="h-3.5 w-3.5" />模擬買入
+                          </Button>
+                        )}
                         <Button size="sm" variant="ghost" onClick={() => toggleWatch(r.code)} title={watchlist.has(r.code) ? "取消收藏" : "收藏"}>
                           {watchlist.has(r.code) ? <BookmarkCheck className="h-3.5 w-3.5 text-accent" /> : <Bookmark className="h-3.5 w-3.5" />}
                         </Button>
@@ -156,6 +166,13 @@ export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam }: 
                       </div>
                     </Td>
                   </tr>
+                  {buying === r.code && runId !== undefined && (
+                    <tr className="bg-well/50">
+                      <td colSpan={COLS.length + 8} className="border-b border-line px-10 py-2.5">
+                        <QuickBuy code={r.code} name={r.name} runId={runId} onClose={() => setBuying(null)} />
+                      </td>
+                    </tr>
+                  )}
                   {isOpen && (
                     <tr className="bg-well/50">
                       <td colSpan={COLS.length + 8} className="border-b border-line px-10 py-2.5">

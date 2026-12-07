@@ -69,7 +69,7 @@ analysis_runs (id PK, strategy_id FK NULL, strategy_name, strategy_version,
                definition JSON, summary JSON, results JSON, dataset_label, run_at)
 
 watchlist (code PK/FK, note, added_at)
-paper_trades (id, code, name, buy_date, shares, include_fees, include_dividends, sell_date?, note, created_at)  -- 只存輸入，損益每次由真實股價重算；不設 FK，重新匯入公司不會刪掉模擬持股
+paper_trades (id, code, name, buy_date, shares, include_fees, include_dividends, sell_date?, note, run_id?, strategy_name, classification, score?, created_at)  -- 只存輸入，損益每次由真實股價重算；不設 FK，重新匯入公司不會刪掉模擬持股
 research_events (id PK, session_id 隨機匿名, event_type, payload JSON, created_at)
 app_settings (key PK, value JSON)            例：research = {consent, salt}
 data_sync_logs (id PK, source, status, message, record_count, finished_at)
@@ -99,7 +99,7 @@ data_sync_logs (id PK, source, status, message, record_count, finished_at)
 | `POST /api/screen/preview` · `/diagnose` · `/explain` · `/sensitivity` | 即時篩選、條件影響與建議、單一公司解釋、權重敏感度 |
 | `GET /api/ai/status` · `POST /api/ai/parse` | AI 狀態、自然語言解析 |
 | `GET/POST /api/watchlist` · `DELETE /api/watchlist/{code}` | 收藏 |
-| `GET/POST /api/paper/trades`（以最新收盤價買進；`preview: true` 只預覽不存）· `GET/DELETE /api/paper/trades/{id}` · `POST /api/paper/trades/{id}/sell`（以最新收盤價賣出） · `POST /api/paper/trades/{id}/reopen` | 模擬交易（紙上持股；僅限 FinMind 真實資料） |
+| `GET/POST /api/paper/trades`（以最新收盤價買進；可帶 `run_id` 記錄來源分析；`preview: true` 只預覽不存）· `GET/DELETE /api/paper/trades/{id}` · `POST /api/paper/trades/{id}/sell`（以最新收盤價賣出） · `POST /api/paper/trades/{id}/reopen` | 模擬交易（紙上持股；僅限 FinMind 真實資料） |
 | `GET /api/dashboard` | 總覽資料 |
 | `GET/PUT /api/settings/research` · `POST/DELETE /api/research/events` · `GET /api/research/export` | 研究紀錄同意、事件、匿名化匯出 |
 
