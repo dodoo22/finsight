@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // data-theme / data-palette are set before paint by the inline script, so the server markup differs
-    <html lang="zh-Hant" data-theme="light" data-palette="pastel" suppressHydrationWarning>
+    <html lang="zh-Hant" data-theme="light" data-palette="warm" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_SCRIPT }} />
       </head>
