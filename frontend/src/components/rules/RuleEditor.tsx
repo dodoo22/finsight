@@ -338,7 +338,7 @@ export function UniverseEditor({ definition, onChange }: { definition: StrategyD
         <div className="flex flex-wrap gap-1">
           {(dataset?.industries ?? []).map((ind) => (
             <button key={ind} onClick={() => onChange({ ...definition, universe: { ...u, industries: toggle(u.industries, ind) } })}
-              className={cn("rounded-full px-2.5 py-1 text-xs font-semibold transition-colors", u.industries.includes(ind) ? "bg-pill text-on-pill" : "bg-glass-2 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line)] hover:text-ink")}>
+              className={cn("rounded-md px-2.5 py-1 text-xs font-medium transition-colors", u.industries.includes(ind) ? "bg-pill text-on-pill" : "bg-glass-2 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line)] hover:text-ink")}>
               {ind}
             </button>
           ))}

@@ -5,6 +5,7 @@
    Chart series and status colours are NOT themed per palette: they follow the validated dataviz palette
    (fixed categorical order; status always paired with icon + label), stepped separately for dark mode. */
 @theme {
+  --font-display: "Iowan Old Style", "Songti TC", "Noto Serif TC", "Source Han Serif TC", Georgia, serif;
   --font-sans: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
 
   /* type scale: one step larger than Tailwind's xs for CJK legibility */
@@ -39,9 +40,9 @@
 
   /* KPI tiles */
   --color-tile-sky: #121212;
-  --color-tile-mint: #f3f3f1;
-  --color-tile-lemon: #e7e7e4;
-  --color-tile-coral: #d9d9d5;
+  --color-tile-mint: #ffffff;
+  --color-tile-lemon: #ffffff;
+  --color-tile-coral: #ffffff;
   --color-tile-ink: #121212;
 
   /* status (fixed; icon + label always accompany) */
@@ -66,9 +67,9 @@
   --color-chart-axis: #c2c2c2;
   --color-chart-tick: #5f6d78;
 
-  --radius-pane: 22px;
-  --shadow-pane: inset 0 0 0 1px rgb(17 17 17 / 0.07), 0 1px 2px rgb(17 17 17 / 0.04), 0 24px 48px -32px rgb(17 17 17 / 0.18);
-  --shadow-pop: 0 24px 60px -18px rgb(17 17 17 / 0.28), 0 2px 6px rgb(17 17 17 / 0.08);
+  --radius-pane: 12px;
+  --shadow-pane: inset 0 0 0 1px rgb(17 17 17 / 0.08), 0 1px 2px rgb(17 17 17 / 0.03);
+  --shadow-pop: 0 16px 40px -16px rgb(17 17 17 / 0.22), 0 1px 3px rgb(17 17 17 / 0.06);
 }
 
 /* ---------------------------------------------------------------- palettes (light) */
@@ -152,8 +153,8 @@ html[data-theme="dark"][data-palette="sage"] {
   --color-accent: #8fd1ad; --color-accent-ink: #b9e3c8; --color-accent-soft: rgb(143 209 173 / 0.15);
 }
 html[data-theme="dark"]:not([data-palette="mono"], [data-palette="pastel"], [data-palette="ocean"], [data-palette="sage"]) {
-  --color-glass: rgb(24 24 24 / 0.9);
-  --color-tile-sky: #f0f0ee; --color-tile-mint: #d6d6d2; --color-tile-lemon: #c2c2bd; --color-tile-coral: #ababa6;
+  --color-glass: rgb(20 20 20 / 0.92);
+  --color-tile-sky: #ededeb; --color-tile-mint: #151515; --color-tile-lemon: #151515; --color-tile-coral: #151515;
 }
 /* the inverted mono sky tile carries light ink */
 html:is([data-palette="mono"], [data-palette="warm"]):not([data-theme="dark"]) .tile-sky { --color-tile-ink: #f6f6f4; }
@@ -165,7 +166,7 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.6;
   letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
@@ -189,13 +190,16 @@ select option { background: var(--color-surface); color: var(--color-ink); }
   }
   .pop { background: var(--color-surface); box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--color-line); }
   /* solid KPI tiles re-point the ink they contain */
-  .tile { border-radius: var(--radius-pane); color: var(--color-tile-ink); --color-ink: var(--color-tile-ink); }
+  .tile { border-radius: var(--radius-pane); color: var(--color-tile-ink); --color-ink: var(--color-tile-ink); box-shadow: inset 0 0 0 1px var(--color-line); }
+  .font-display { font-family: var(--font-display); }
   .tile-sky { background: var(--color-tile-sky); }
   .tile-mint { background: var(--color-tile-mint); }
   .tile-lemon { background: var(--color-tile-lemon); }
   .tile-coral { background: var(--color-tile-coral); }
   .tile .tile-sub { color: color-mix(in srgb, var(--color-tile-ink) 72%, transparent); }
   html[data-theme="dark"] .tile { --color-tile-ink: #14202a; }
+  /* 極簡白 dark: quiet tiles carry light ink, the inverted hero tile carries dark ink */
+  html[data-theme="dark"]:not([data-palette="mono"], [data-palette="pastel"], [data-palette="ocean"], [data-palette="sage"]) .tile:not(.tile-sky) { --color-tile-ink: #ededeb; }
   html[data-theme="dark"] .tile-sky { background: color-mix(in srgb, var(--color-tile-sky) 88%, #000); }
 
   /* soft mesh background */

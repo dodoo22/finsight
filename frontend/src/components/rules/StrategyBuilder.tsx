@@ -296,7 +296,7 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
           </div>
         )}
         {msgs.map((m, i) => m.role === "user" ? (
-          <div key={i} className="ml-6 rounded-2xl rounded-br-md bg-pill px-3.5 py-2.5 text-[14px] text-on-pill">{m.text}</div>
+          <div key={i} className="ml-6 rounded-xl rounded-br-sm bg-pill px-3.5 py-2.5 text-[14px] text-on-pill">{m.text}</div>
         ) : (
           <div key={i} className="space-y-2 rounded-xl border border-line px-3 py-2 text-[14px]">
             <div className="flex items-center gap-1.5">
@@ -346,7 +346,7 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
           placeholder="例如：ROE 大於 15%，近三年毛利率不能持續下降…"
-          className="w-full resize-none rounded-2xl bg-glass-2 px-3 py-2.5 text-[14px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] outline-none transition-shadow placeholder:text-ink-3 focus:shadow-[inset_0_0_0_1.5px_var(--color-ink)]" />
+          className="w-full resize-none rounded-xl bg-glass-2 px-3 py-2.5 text-[14px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] outline-none transition-shadow placeholder:text-ink-3 focus:shadow-[inset_0_0_0_1.5px_var(--color-ink)]" />
         <div className="mt-1.5 flex items-center justify-between">
           <span className="text-[12px] text-ink-3">⌘/Ctrl + Enter 送出</span>
           <Button size="sm" variant="primary" onClick={send} loading={busy} disabled={!text.trim()}><CornerDownLeft className="h-3 w-3" />解析</Button>

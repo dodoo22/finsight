@@ -50,7 +50,7 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-3">
-            <span className="tabular rounded-full bg-pill px-3 py-1 text-[14px] font-bold text-on-pill">{c.code}</span>
+            <span className="tabular rounded-md bg-pill px-2.5 py-0.5 text-[14px] font-medium text-on-pill">{c.code}</span>
             <RiseTitle text={c.name} />
             {c.is_simulated && <SimNotice />}
           </div>

@@ -19,7 +19,7 @@ export function WatchlistView() {
       <PageHeader title="收藏清單" description="追蹤您關注的企業。" />
       {error && <ErrorBox>{error}</ErrorBox>}
       {!data ? <Loading /> : data.items.length === 0 ? <Empty>尚未收藏企業。可在結果表、企業探索或公司頁點選收藏。</Empty> : (
-        <div className="rounded-2xl border border-line bg-glass-2">
+        <div className="rounded-xl border border-line bg-glass-2">
           <table className="w-full border-collapse text-[14px]">
             <thead><tr><Th>公司</Th><Th className="text-right">ROE</Th><Th className="text-right">營收成長</Th><Th className="text-right">負債比</Th><Th className="text-right">本益比</Th><Th>風險</Th><Th>收藏時間</Th><Th className="text-right">操作</Th></tr></thead>
             <tbody>
@@ -57,7 +57,7 @@ export function HistoryView() {
       <PageHeader title="分析紀錄" description="每次執行都會保存當時的策略版本、條件與結果，方便回溯比較。" />
       {error && <ErrorBox>{error}</ErrorBox>}
       {!data ? <Loading /> : data.runs.length === 0 ? <Empty>尚無分析紀錄</Empty> : (
-        <div className="rounded-2xl border border-line bg-glass-2">
+        <div className="rounded-xl border border-line bg-glass-2">
           <table className="w-full border-collapse text-[14px]">
             <thead><tr><Th>執行時間</Th><Th>策略</Th><Th>資料</Th><Th className="text-right">完全</Th><Th className="text-right">部分</Th><Th className="text-right">資料不足</Th><Th className="text-right">不符合</Th><Th>評分前段</Th><Th /></tr></thead>
             <tbody>
@@ -274,7 +274,7 @@ function AppearanceCard() {
           <div className="flex gap-2" role="radiogroup" aria-label="配色">
             {PALETTES.map((p) => (
               <button key={p.id} type="button" role="radio" aria-checked={palette === p.id} onClick={() => setPalette(p.id)}
-                className={cn("flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3 text-xs font-semibold transition-colors",
+                className={cn("flex items-center gap-2 rounded-lg py-1.5 pl-1.5 pr-3 text-xs font-medium transition-colors",
                   palette === p.id ? "bg-pill text-on-pill" : "bg-glass-2 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line)] hover:text-ink")}>
                 <span className="flex -space-x-1.5">
                   {p.swatch.map((c) => <span key={c} className="h-5 w-5 rounded-full ring-2 ring-[var(--color-glass-3)]" style={{ background: c }} />)}

@@ -75,7 +75,7 @@ export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam }: 
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-glass-2">
+    <div className="rounded-xl border border-line bg-glass-2">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
         <Tabs value={tab} onChange={setTab} items={[
           { value: "all", label: `全部 ${counts.all}` },

@@ -125,19 +125,19 @@ export function PnlView() {
           <div className="-mt-2 flex flex-wrap gap-1.5">
             {[1, 3, 5].map((n) => (
               <button key={n} type="button" onClick={() => setBuy(yearsAgo(n))}
-                className={cn("rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors",
+                className={cn("rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors",
                   buy === yearsAgo(n) ? "bg-pill text-on-pill" : "bg-well text-ink-2 hover:text-ink")}>{n} 年前</button>
             ))}
             {r && (
               <button type="button" onClick={() => setBuy(r.price_range.first)}
-                className={cn("rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors",
+                className={cn("rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors",
                   buy === r.price_range.first ? "bg-pill text-on-pill" : "bg-well text-ink-2 hover:text-ink")}>最早</button>
             )}
           </div>
           <Field label="賣出日期" hint={sell ? undefined : `未指定時以最新收盤價${r ? `（${r.price_range.last}）` : ""}計算`}>
             <div className="flex gap-2">
               <Input type="date" className="flex-1" value={sell} min={buy} max={r?.price_range.last} onChange={(e) => setSell(e.target.value)} />
-              {sell && <button type="button" onClick={() => setSell("")} className="rounded-full px-3 text-[12px] font-semibold text-ink-2 hover:bg-well">最新</button>}
+              {sell && <button type="button" onClick={() => setSell("")} className="rounded-md px-3 text-[12px] font-medium text-ink-2 hover:bg-well">最新</button>}
             </div>
           </Field>
           <div className="space-y-2">

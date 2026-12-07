@@ -13,8 +13,8 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="mesh" aria-hidden="true"><i /><i /><i /></div>
         {/* quiet dot field with slow sonar rings behind every page (decorative, not interactive) */}
         <SonarGrid aria-hidden="true" className="sonar pointer-events-none fixed inset-0 z-[-1]"
-          spacing={28} dotRadius={1.1} baseOpacity={0.1} peakOpacity={0.3} amplitude={1.4}
-          ringWidth={120} speed={170} pingEvery={7} maxRings={3} pingArea={[0.2, 0.25, 0.8, 0.85]} />
+          spacing={28} dotRadius={1} baseOpacity={0.07} peakOpacity={0.2} amplitude={1.2}
+          ringWidth={140} speed={140} pingEvery={10} maxRings={3} pingArea={[0.2, 0.25, 0.8, 0.85]} />
         {children}
       </MotionConfig>
     </AppearanceProvider>
