@@ -145,6 +145,6 @@ CLAUDE.md           專案規範（給開發者與 AI 協作工具）
 
 ## 技術選擇的說明
 
-- **UI 元件**：規格建議 shadcn/ui；實作上採用自建的少量 Tailwind 元件（`frontend/src/components/ui`），避免在 Next.js 16 / Tailwind v4 / React 19 的最新組合上引入初始化相依問題。元件風格與 shadcn 相近，日後可替換。
+- **UI 元件**：自建的 Tailwind 元件（`frontend/src/components/ui`），視覺採 Corbel 風格（毛玻璃卡片、膠囊導覽、`motion` 動畫），支援淺色／深色與四種配色（系統設定 → 外觀）。未使用 shadcn CLI：專案沒有 `components.json`，元件直接放在 `src/components/ui`。
 - **資料處理**：資料量小（63 家 × 數十期），以 NumPy 與純 Python 計算即可，未引入 Pandas/Polars。
 - **資料庫**：SQLite；透過 SQLAlchemy，設定 `DATABASE_URL` 即可改用 PostgreSQL。

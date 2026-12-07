@@ -32,10 +32,10 @@ export function DashboardView() {
         </>} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="已建立策略" value={data.strategies.length} sub={<Link href="/strategies" className="hover:text-accent">管理策略 →</Link>} />
-        <Stat label="最新分析：完全符合" value={lr ? lr.counts.full : "—"} sub={lr ? `${lr.strategy_name}・部分符合 ${lr.counts.partial}` : "尚未執行分析"} />
-        <Stat label="收藏企業" value={data.watchlist.length} sub={<Link href="/watchlist" className="hover:text-accent">查看收藏 →</Link>} />
-        <Stat label="財務資料" value={`FY${ds.latest_annual}`}
+        <Stat tone="sky" i={0} label="已建立策略" value={data.strategies.length} sub={<Link href="/strategies" className="underline decoration-current/30 underline-offset-[3px] hover:decoration-current">管理策略 →</Link>} />
+        <Stat tone="mint" i={1} label="最新分析：完全符合" value={lr ? lr.counts.full : "—"} sub={lr ? `${lr.strategy_name}・部分符合 ${lr.counts.partial}` : "尚未執行分析"} />
+        <Stat tone="lemon" i={2} label="收藏企業" value={data.watchlist.length} sub={<Link href="/watchlist" className="underline decoration-current/30 underline-offset-[3px] hover:decoration-current">查看收藏 →</Link>} />
+        <Stat tone="coral" i={3} label="財務資料" value={`FY${ds.latest_annual}`}
           sub={`${ds.company_count} 家・季資料至 ${ds.latest_quarter}・最近公告 ${ds.latest_announce_date ?? "—"}`} />
       </div>
 
@@ -73,9 +73,9 @@ export function DashboardView() {
         <Card title="快速建立分析策略">
           <p className="mb-3 text-[13px] text-ink-2">用一句話描述您的準則，系統會轉換成可編輯的條件，經您確認後執行。</p>
           <div className="space-y-1.5">
-            <Link href="/builder" className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-[13px] hover:bg-page"><Sparkles className="h-4 w-4 text-accent" />以自然語言描述</Link>
-            <Link href="/builder" className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-[13px] hover:bg-page"><Plus className="h-4 w-4 text-ink-3" />從空白條件開始</Link>
-            <Link href="/strategies" className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-[13px] hover:bg-page"><ArrowRight className="h-4 w-4 text-ink-3" />複製範例策略修改</Link>
+            <Link href="/builder" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[13px] hover:bg-well"><Sparkles className="h-4 w-4 text-accent" />以自然語言描述</Link>
+            <Link href="/builder" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[13px] hover:bg-well"><Plus className="h-4 w-4 text-ink-3" />從空白條件開始</Link>
+            <Link href="/strategies" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[13px] hover:bg-well"><ArrowRight className="h-4 w-4 text-ink-3" />複製範例策略修改</Link>
           </div>
         </Card>
 

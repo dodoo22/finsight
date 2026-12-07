@@ -75,7 +75,7 @@ export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam }: 
   }
 
   return (
-    <div className="rounded-lg border border-line bg-surface">
+    <div className="rounded-2xl border border-line bg-glass-2">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
         <Tabs value={tab} onChange={setTab} items={[
           { value: "all", label: `全部 ${counts.all}` },
@@ -111,7 +111,7 @@ export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam }: 
               const isOpen = open.has(r.code);
               return (
                 <Fragment key={r.code}>
-                  <tr className={cn("hover:bg-page/70", isOpen && "bg-page/70")}>
+                  <tr className={cn("hover:bg-well/70", isOpen && "bg-well/70")}>
                     <Td>
                       <button onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(r.code)) n.delete(r.code); else n.add(r.code); return n; })}
                         className="text-ink-3 hover:text-ink" title="展開條件明細">
@@ -157,7 +157,7 @@ export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam }: 
                     </Td>
                   </tr>
                   {isOpen && (
-                    <tr className="bg-page/50">
+                    <tr className="bg-well/50">
                       <td colSpan={COLS.length + 8} className="border-b border-line px-10 py-2.5">
                         <div className="grid gap-1.5 md:grid-cols-2">
                           {r.conditions.map((c) => {

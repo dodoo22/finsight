@@ -4,7 +4,7 @@ import { Bookmark, BookmarkCheck, ChevronDown, ChevronRight, Columns3, Sparkles 
 import { useRouter, useSearchParams } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { BarTrend, GroupedBars, PercentileRadar, TrendChart } from "@/components/charts";
-import { Badge, Button, Card, cn, Empty, ErrorBox, Loading, RiskBadge, Select, SimNotice, StatusBadge, Tabs, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, cn, Empty, ErrorBox, Loading, RiskBadge, RiseTitle, Select, SimNotice, StatusBadge, Tabs, Td, Th } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { fmt, sourceLabel } from "@/lib/format";
 import { useApi, useAsync } from "@/lib/hooks";
@@ -46,10 +46,11 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
 
   return (
     <div className="mx-auto max-w-[1400px] p-6">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold"><span className="tabular text-ink-3">{c.code}</span> {c.name}</h1>
+          <div className="flex items-center gap-3">
+            <span className="tabular rounded-full bg-pill px-3 py-1 text-[13px] font-bold text-on-pill">{c.code}</span>
+            <RiseTitle text={c.name} />
             {c.is_simulated && <SimNotice />}
           </div>
           <p className="mt-1 text-[13px] text-ink-2">{c.industry}・{c.market}・{c.description}</p>
@@ -201,7 +202,7 @@ function StrategyFit({ code, strategyId }: { code: string; strategyId: number })
       </div>
       <p className="mb-1 text-[13px] leading-relaxed">{ex.summary}</p>
       {ex.score_note && <p className="mb-3 text-xs text-ink-3">{ex.score_note}</p>}
-      <ul className="divide-y divide-line rounded-md border border-line">
+      <ul className="divide-y divide-line rounded-xl border border-line">
         {ex.items.map((it) => (
           <li key={it.condition_id} className="px-3 py-2">
             <button className="flex w-full items-start gap-2 text-left" onClick={() => setOpen(open === it.condition_id ? null : it.condition_id)}>
@@ -211,7 +212,7 @@ function StrategyFit({ code, strategyId }: { code: string; strategyId: number })
               {open === it.condition_id ? <ChevronDown className="mt-0.5 h-3.5 w-3.5 text-ink-3" /> : <ChevronRight className="mt-0.5 h-3.5 w-3.5 text-ink-3" />}
             </button>
             {open === it.condition_id && (
-              <div className="mt-2 space-y-1 rounded bg-page px-3 py-2 text-[11px] text-ink-2">
+              <div className="mt-2 space-y-1 rounded-lg bg-well px-3 py-2 text-[11px] text-ink-2">
                 <div>規則 ID：<span className="font-mono">{it.trace.rule_id}</span>　條件：{it.label}</div>
                 {it.trace.formula && <div>指標公式：{it.trace.metric_name}＝{it.trace.formula}</div>}
                 <div>左側：{it.trace.left.description}＝{fmt(it.trace.left.value, it.trace.left.unit)}{it.trace.left.periods.length > 0 && `（期間 ${it.trace.left.periods.join("、")}）`}</div>

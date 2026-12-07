@@ -69,7 +69,7 @@ export function AnalysisView() {
             <Card title="判定結果" subtitle={`適用範圍 ${r.summary.universe_size} 家`}>
               <div className="grid grid-cols-2 gap-2">
                 {(["full", "partial", "insufficient", "fail"] as const).map((k) => (
-                  <div key={k} className="rounded-md border border-line px-3 py-2">
+                  <div key={k} className="rounded-xl border border-line px-3 py-2">
                     <StatusBadge status={k} />
                     <div className="tabular mt-1 text-xl font-semibold">{r.summary.counts[k]}</div>
                   </div>
@@ -87,10 +87,10 @@ export function AnalysisView() {
                   return (
                     <li key={c.id} className="grid grid-cols-[1fr_200px_110px] items-center gap-3 text-xs">
                       <span className="truncate text-ink-2"><Badge tone="outline" className="mr-1">{c.type === "hard" ? "硬" : "軟"}</Badge>{c.label}</span>
-                      <div className="flex h-2 overflow-hidden rounded-full bg-page" title={`符合 ${c.pass}、未符合 ${c.fail}、資料不足 ${c.missing}`}>
-                        <div style={{ width: `${(c.pass / total) * 100}%`, background: "#0aac23" }} />
-                        <div style={{ width: `${(c.fail / total) * 100}%`, background: "#dc3c3d", marginLeft: c.pass && c.fail ? 2 : 0 }} />
-                        <div style={{ width: `${(c.missing / total) * 100}%`, background: "#fbb315", marginLeft: c.missing ? 2 : 0 }} />
+                      <div className="flex h-2 overflow-hidden rounded-full bg-well" title={`符合 ${c.pass}、未符合 ${c.fail}、資料不足 ${c.missing}`}>
+                        <div style={{ width: `${(c.pass / total) * 100}%`, background: "var(--color-good)" }} />
+                        <div style={{ width: `${(c.fail / total) * 100}%`, background: "var(--color-bad)", marginLeft: c.pass && c.fail ? 2 : 0 }} />
+                        <div style={{ width: `${(c.missing / total) * 100}%`, background: "var(--color-warn)", marginLeft: c.missing ? 2 : 0 }} />
                       </div>
                       <span className="tabular text-right text-ink-3">{c.pass} / {c.fail} / {c.missing}</span>
                     </li>

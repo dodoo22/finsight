@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronRight, FunctionSquare, GitBranch, Plus, Trash2, TrendingUp } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Badge, Button, cn, Input, Select } from "@/components/ui";
+import { Badge, Button, cn, Input, Select, Tabs } from "@/components/ui";
 import { UNIT_LABEL } from "@/lib/format";
 import { useMeta } from "@/lib/providers";
 import {
@@ -34,18 +34,12 @@ function GroupView({ node, ctx, depth }: { node: Group; ctx: Ctx; depth: number 
   const set = (patch: Partial<Group>) => ctx.onChange(updateNode(ctx.def, node.id, (n) => ({ ...(n as Group), ...patch })));
   const isRoot = depth === 0;
   return (
-    <div className={cn("rounded-md", !isRoot && "border border-line bg-page/60 p-2")}>
+    <div className={cn("rounded-xl", !isRoot && "border border-line bg-well/60 p-2")}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         {!isRoot && <GitBranch className="h-3.5 w-3.5 text-ink-3" />}
         <span className="text-xs text-ink-3">{isRoot ? "所有條件以" : "群組："}</span>
-        <div className="inline-flex rounded border border-line-strong bg-surface p-0.5">
-          {(["AND", "OR"] as const).map((l) => (
-            <button key={l} onClick={() => set({ logic: l })}
-              className={cn("rounded px-2 py-0.5 text-[11px] font-semibold", node.logic === l ? "bg-accent text-white" : "text-ink-3 hover:text-ink")}>
-              {l === "AND" ? "AND 全部符合" : "OR 任一符合"}
-            </button>
-          ))}
-        </div>
+        <Tabs small value={node.logic} onChange={(l) => set({ logic: l })}
+          items={[{ value: "AND" as const, label: "AND 全部符合" }, { value: "OR" as const, label: "OR 任一符合" }]} />
         <label className="flex items-center gap-1 text-xs text-ink-2">
           <input type="checkbox" checked={!!node.negate} onChange={(e) => set({ negate: e.target.checked })} />
           NOT（結果反轉）
@@ -64,7 +58,7 @@ function GroupView({ node, ctx, depth }: { node: Group; ctx: Ctx; depth: number 
       </div>
       <div className="space-y-2">
         {node.children.length === 0 && (
-          <div className="rounded border border-dashed border-line-strong px-3 py-4 text-center text-xs text-ink-3">
+          <div className="rounded-lg border border-dashed border-line-strong px-3 py-4 text-center text-xs text-ink-3">
             尚無條件。可從下方新增，或在左側以自然語言描述。
           </div>
         )}
@@ -224,8 +218,8 @@ function ConditionView({ cond, ctx }: { cond: Condition; ctx: Ctx }) {
   const myIssues = ctx.issues.filter((i) => i.condition_id === cond.id);
 
   return (
-    <div className={cn("rounded-md border bg-surface px-2.5 py-2",
-      myIssues.some((i) => i.level === "error") ? "border-red-300" : "border-line")}>
+    <div className={cn("rounded-xl border bg-glass-2 px-2.5 py-2",
+      myIssues.some((i) => i.level === "error") ? "border-bad" : "border-line")}>
       <div className="flex flex-wrap items-center gap-1.5">
         <Select value={cond.type} className={cn("w-[72px] font-medium", cond.type === "hard" ? "text-ink" : "text-accent")}
           onChange={(e) => set({ ...cond, type: e.target.value as "hard" })} title="硬性：必須滿足；軟性：只影響評分">
@@ -292,7 +286,7 @@ function ConditionView({ cond, ctx }: { cond: Condition; ctx: Ctx }) {
             </Labeled>
           )}
           {cond.left.type === "metric" && byKey[cond.left.metric] && (
-            <div className="md:col-span-3 flex items-start gap-1.5 rounded bg-page px-2 py-1.5 text-[11px] text-ink-2">
+            <div className="md:col-span-3 flex items-start gap-1.5 rounded-lg bg-well px-2 py-1.5 text-[11px] text-ink-2">
               <FunctionSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" />
               <span>{byKey[cond.left.metric].name}：{byKey[cond.left.metric].formula}。{byKey[cond.left.metric].missing_rule}</span>
             </div>
@@ -344,7 +338,7 @@ export function UniverseEditor({ definition, onChange }: { definition: StrategyD
         <div className="flex flex-wrap gap-1">
           {(dataset?.industries ?? []).map((ind) => (
             <button key={ind} onClick={() => onChange({ ...definition, universe: { ...u, industries: toggle(u.industries, ind) } })}
-              className={cn("rounded border px-2 py-0.5", u.industries.includes(ind) ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-2 hover:bg-page")}>
+              className={cn("rounded-full px-2.5 py-1 text-xs font-semibold transition-colors", u.industries.includes(ind) ? "bg-pill text-on-pill" : "bg-glass-2 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line)] hover:text-ink")}>
               {ind}
             </button>
           ))}

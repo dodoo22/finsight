@@ -1,38 +1,188 @@
 @import "tailwindcss";
 
-/* Design tokens. Chart colours follow the validated reference palette (dataviz skill):
-   categorical slots in fixed order, status colours reserved and always paired with icon + label. */
+/* Design tokens — Corbel-style glass UI (light / dark × four palettes).
+   Every component reads these roles, so a theme or palette switch re-points one place.
+   Chart series and status colours are NOT themed per palette: they follow the validated dataviz palette
+   (fixed categorical order; status always paired with icon + label), stepped separately for dark mode. */
 @theme {
-  --font-sans: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
-  --color-page: #f7f7f8;
-  --color-surface: #ffffff;
-  --color-ink: #191919;
-  --color-ink-2: #555555;
-  --color-ink-3: #808080;
-  --color-line: #e5e5e7;
-  --color-line-strong: #d4d4d8;
-  --color-accent: #1b64be;
-  --color-accent-soft: #e8f1fc;
+  --font-sans: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+
+  /* surfaces */
+  --color-page: #e6ecef;
+  --color-surface: #fbfcfd;       /* solid float: menus, inputs, sticky headers */
+  --color-glass: rgb(255 255 255 / 0.5);
+  --color-glass-2: rgb(255 255 255 / 0.66);
+  --color-glass-3: rgb(255 255 255 / 0.9);
+  --color-rim: rgb(255 255 255 / 0.82);
+  --color-well: rgb(20 32 42 / 0.06);
+  --color-line: rgb(20 32 42 / 0.09);
+  --color-line-strong: rgb(20 32 42 / 0.16);
+  --color-mesh-a: #bcd9f2;
+  --color-mesh-b: #bfe6d6;
+  --color-mesh-c: #f6cfc7;
+
+  /* ink */
+  --color-ink: #14202a;
+  --color-ink-2: #4c5a65;
+  --color-ink-3: #5f6d78;
+
+  /* brand */
+  --color-accent: #2a6f9a;
+  --color-accent-ink: #1d5578;
+  --color-accent-soft: #d6e8f5;
+  --color-pill: #14202a;
+  --color-on-pill: #f3f7f8;
+
+  /* KPI tiles */
+  --color-tile-sky: #a9d2f1;
+  --color-tile-mint: #a7e1ca;
+  --color-tile-lemon: #f1e08f;
+  --color-tile-coral: #f6b4a3;
+  --color-tile-ink: #14202a;
+
+  /* status (fixed; icon + label always accompany) */
   --color-good: #0aac23;
-  --color-good-ink: #006c10;
+  --color-good-ink: #1c6b54;
+  --color-good-soft: #d5eee4;
   --color-warn: #fbb315;
-  --color-warn-ink: #8a5a00;
+  --color-warn-ink: #85580a;
+  --color-warn-soft: #f5ead2;
   --color-bad: #dc3c3d;
-  --color-bad-ink: #b42324;
+  --color-bad-ink: #a83a24;
+  --color-bad-soft: #f8e1da;
+
+  /* charts (dataviz reference palette, light steps) */
   --color-series-1: #257de0;
   --color-series-2: #f47230;
   --color-series-3: #00b894;
   --color-series-4: #f2a600;
   --color-series-5: #ee7fac;
   --color-series-6: #008a17;
+  --color-chart-grid: #e2e6e9;
+  --color-chart-axis: #c2c2c2;
+  --color-chart-tick: #5f6d78;
+
+  --radius-pane: 22px;
+  --shadow-pane: inset 0 0 0 1px var(--color-rim), 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 24px 48px -30px rgb(28 60 82 / 0.3);
+  --shadow-pop: 0 24px 60px -18px rgb(20 40 56 / 0.34), 0 2px 6px rgb(20 40 56 / 0.08);
 }
 
+/* ---------------------------------------------------------------- palettes (light) */
+html[data-palette="mono"] {
+  --color-page: #efefed; --color-surface: #fcfcfb;
+  --color-glass: rgb(255 255 255 / 0.64); --color-glass-2: rgb(255 255 255 / 0.78); --color-glass-3: rgb(255 255 255 / 0.96);
+  --color-rim: rgb(255 255 255 / 0.92); --color-well: rgb(17 17 17 / 0.06);
+  --color-line: rgb(17 17 17 / 0.09); --color-line-strong: rgb(17 17 17 / 0.17);
+  --color-mesh-a: #e1e1de; --color-mesh-b: #f9f9f7; --color-mesh-c: #e6e6e3;
+  --color-ink: #121212; --color-ink-2: #4f4f4c; --color-ink-3: #636360;
+  --color-accent: #121212; --color-accent-ink: #121212; --color-accent-soft: #e4e4e1;
+  --color-pill: #121212; --color-on-pill: #f6f6f4;
+  --color-tile-sky: #121212; --color-tile-mint: #ffffff; --color-tile-lemon: #e2e2de; --color-tile-coral: #d2d2cd;
+}
+html[data-palette="ocean"] {
+  --color-page: #e4ebf0; --color-mesh-a: #b4d3ef; --color-mesh-b: #b6e2e6; --color-mesh-c: #cfe0f3;
+  --color-tile-sky: #9fcbef; --color-tile-mint: #9fdce0; --color-tile-lemon: #cfe3f5; --color-tile-coral: #8fc6d6;
+}
+html[data-palette="sage"] {
+  --color-page: #e9ebe4; --color-mesh-a: #cfe3c8; --color-mesh-b: #e6e2c6; --color-mesh-c: #c9e2d6;
+  --color-accent: #2f6b4f; --color-accent-ink: #245640; --color-accent-soft: #dcede3;
+  --color-tile-sky: #bfe0c4; --color-tile-mint: #a9dcc6; --color-tile-lemon: #ece2a8; --color-tile-coral: #e9c9a7;
+}
+
+/* ---------------------------------------------------------------- dark */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-page: #0c1216; --color-surface: #1a242b;
+  --color-glass: rgb(255 255 255 / 0.05); --color-glass-2: rgb(255 255 255 / 0.085); --color-glass-3: #1d272e;
+  --color-rim: rgb(255 255 255 / 0.075); --color-well: rgb(255 255 255 / 0.065);
+  --color-line: rgb(255 255 255 / 0.085); --color-line-strong: rgb(255 255 255 / 0.16);
+  --color-mesh-a: rgb(70 140 200 / 0.32); --color-mesh-b: rgb(46 160 128 / 0.24); --color-mesh-c: rgb(230 120 95 / 0.15);
+  --color-ink: #e8eef1; --color-ink-2: #a7b3bb; --color-ink-3: #8d9aa3;
+  --color-accent: #79b6e3; --color-accent-ink: #a9d2f1; --color-accent-soft: rgb(121 182 227 / 0.15);
+  --color-pill: #e8eef1; --color-on-pill: #0f171c;
+  --color-good-ink: #6fd3b0; --color-good-soft: rgb(111 211 176 / 0.13);
+  --color-warn-ink: #e8bd62; --color-warn-soft: rgb(232 189 98 / 0.13);
+  --color-bad-ink: #f2937c; --color-bad-soft: rgb(242 147 124 / 0.13);
+  --color-series-1: #338ced; --color-series-2: #e76624; --color-series-3: #00a888;
+  --color-series-4: #d28e05; --color-series-5: #e24d8b; --color-series-6: #0aac23;
+  --color-chart-grid: #303030; --color-chart-axis: #474747; --color-chart-tick: #9c9c9c;
+  --shadow-pane: inset 0 0 0 1px var(--color-rim), 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 24px 48px -30px rgb(0 0 0 / 0.7);
+  --shadow-pop: 0 24px 60px -18px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+html[data-theme="dark"][data-palette="mono"] {
+  --color-page: #0b0b0b; --color-surface: #1a1a1a; --color-glass-3: #202020;
+  --color-mesh-a: rgb(255 255 255 / 0.05); --color-mesh-b: rgb(255 255 255 / 0.025); --color-mesh-c: rgb(255 255 255 / 0.035);
+  --color-ink: #ededeb; --color-ink-2: #a9a9a5; --color-ink-3: #8e8e8a;
+  --color-accent: #ededeb; --color-accent-ink: #ffffff; --color-accent-soft: rgb(255 255 255 / 0.1);
+  --color-pill: #ededeb; --color-on-pill: #111111;
+  --color-tile-sky: #f0f0ee; --color-tile-mint: #d6d6d2; --color-tile-lemon: #c2c2bd; --color-tile-coral: #ababa6;
+}
+html[data-theme="dark"][data-palette="ocean"] {
+  --color-page: #0a1118;
+  --color-mesh-a: rgb(60 130 200 / 0.34); --color-mesh-b: rgb(40 160 170 / 0.24); --color-mesh-c: rgb(90 140 210 / 0.16);
+}
+html[data-theme="dark"][data-palette="sage"] {
+  --color-page: #0c120f;
+  --color-mesh-a: rgb(80 160 110 / 0.28); --color-mesh-b: rgb(200 180 90 / 0.14); --color-mesh-c: rgb(60 150 130 / 0.2);
+  --color-accent: #8fd1ad; --color-accent-ink: #b9e3c8; --color-accent-soft: rgb(143 209 173 / 0.15);
+}
+/* the inverted mono sky tile carries light ink */
+html[data-palette="mono"]:not([data-theme="dark"]) .tile-sky { --color-tile-ink: #f6f6f4; }
+
+/* ---------------------------------------------------------------- base */
 html, body { height: 100%; }
 body {
   background: var(--color-page);
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
+::selection { background: var(--color-tile-sky); color: #14202a; }
+:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 .tabular { font-variant-numeric: tabular-nums; }
+input, select, textarea { color: inherit; }
+select option { background: var(--color-surface); color: var(--color-ink); }
+
+@layer components {
+  /* glass pane: the card surface */
+  .pane {
+    position: relative;
+    min-width: 0;
+    border-radius: var(--radius-pane);
+    background: var(--color-glass);
+    box-shadow: var(--shadow-pane);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .pop { background: var(--color-surface); box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--color-line); }
+  /* solid KPI tiles re-point the ink they contain */
+  .tile { border-radius: var(--radius-pane); color: var(--color-tile-ink); --color-ink: var(--color-tile-ink); }
+  .tile-sky { background: var(--color-tile-sky); }
+  .tile-mint { background: var(--color-tile-mint); }
+  .tile-lemon { background: var(--color-tile-lemon); }
+  .tile-coral { background: var(--color-tile-coral); }
+  .tile .tile-sub { color: color-mix(in srgb, var(--color-tile-ink) 72%, transparent); }
+  html[data-theme="dark"] .tile { --color-tile-ink: #14202a; }
+  html[data-theme="dark"] .tile-sky { background: color-mix(in srgb, var(--color-tile-sky) 88%, #000); }
+
+  /* soft mesh background */
+  .mesh { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .mesh i { position: absolute; border-radius: 50%; filter: blur(60px); opacity: 0.95; }
+  .mesh i:nth-child(1) { width: 62vmax; height: 62vmax; left: -18vmax; top: -24vmax; background: radial-gradient(closest-side, var(--color-mesh-a), transparent); animation: drift-a 26s ease-in-out infinite alternate; }
+  .mesh i:nth-child(2) { width: 70vmax; height: 70vmax; right: -24vmax; bottom: -30vmax; background: radial-gradient(closest-side, var(--color-mesh-b), transparent); animation: drift-b 32s ease-in-out infinite alternate; }
+  .mesh i:nth-child(3) { width: 46vmax; height: 46vmax; right: 8vmax; top: -16vmax; background: radial-gradient(closest-side, var(--color-mesh-c), transparent); animation: drift-c 22s ease-in-out infinite alternate; }
+
+  .noscroll { scrollbar-width: none; }
+  .noscroll::-webkit-scrollbar { display: none; }
+  .thin-scroll { scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+  .row-hover { transition: background-color 0.15s; }
+  .row-hover:hover { background: var(--color-glass-2); }
+}
+
+@keyframes drift-a { to { transform: translate3d(8vmax, 6vmax, 0) scale(1.08); } }
+@keyframes drift-b { to { transform: translate3d(-7vmax, -5vmax, 0) scale(1.1); } }
+@keyframes drift-c { to { transform: translate3d(-6vmax, 7vmax, 0) scale(0.92); } }
+@media (prefers-reduced-motion: reduce) { .mesh i { animation: none; } }

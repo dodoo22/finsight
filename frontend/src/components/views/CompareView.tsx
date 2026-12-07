@@ -76,7 +76,7 @@ export function CompareView() {
             {codes.map((c) => {
               const co = data?.companies.find((x) => x.code === c);
               return (
-                <span key={c} className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1 text-[13px]">
+                <span key={c} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-glass-2 px-2 py-1 text-[13px]">
                   <span className="tabular text-ink-3">{c}</span>{co?.name}
                   <button onClick={() => toggle(c)} className="text-ink-3 hover:text-ink"><X className="h-3 w-3" /></button>
                 </span>
@@ -121,7 +121,7 @@ export function CompareView() {
                       <tbody>
                         {GROUPS.map((g) => (
                           <Fragment key={g.title}>
-                            <tr><td colSpan={data.companies.length + 1} className="bg-page px-3 py-1 text-[11px] font-semibold text-ink-3">{g.title}</td></tr>
+                            <tr><td colSpan={data.companies.length + 1} className="bg-well px-3 py-1 text-[11px] font-semibold text-ink-3">{g.title}</td></tr>
                             {g.keys.map((k) => {
                               const b = best(k);
                               const def = data.metric_defs[k];

@@ -41,6 +41,6 @@ cd frontend && npx tsc --noEmit && npm run lint && npm run build
 - 規則格式變更要同步：`schema.py` → `validator.py` → `engine.py` → `frontend/src/lib/types.ts` / `rules.ts` → `docs/RULES_AND_SCORING.md`；必要時調高 `SCHEMA_VERSION`。
 - LLM 輸出一定要經過 JSON Schema 與 `validate_definition` 驗證；回應帶 `requires_confirmation: true`。
 - 前端：頁面檔是薄的 server component；畫面放在 `src/components/views/*`。讀取 `params`／`searchParams` 的元件要包在 `<Suspense>` 中。避免在 effect 中直接 `setState`（用 `src/lib/hooks.ts` 的 `useAsync`）。
-- 圖表：系列色依 `--color-series-1..6` 固定順序；狀態色（good／warn／bad）一定搭配圖示與文字；單一 Y 軸；雷達圖最多 3 組。
-- 介面風格：簡潔的金融 SaaS 儀表板，不用大面積漸層、大圓角卡片、裝飾性圖示或不必要的動畫。
+- 圖表：系列色依 `--color-series-1..6` 固定順序（深色模式用 dark steps，見 `charts/index.tsx`）；狀態色（good／warn／bad）一定搭配圖示與文字；單一 Y 軸；雷達圖最多 3 組。圖表資料色不隨配色主題改變。
+- 介面風格（2026-12-07 使用者改為 Corbel 風格）：毛玻璃卡片（`.pane`）、柔和漸層背景（`.mesh`）、膠囊按鈕與分頁、頂部導覽列、數字滾動與標題字母上升動畫（`motion`，遵守 prefers-reduced-motion）。淺色／深色 × 粉彩／黑白／海洋／鼠尾草四種配色，全部由 `globals.css` 的 token 控制；元件只用 token class（`bg-glass-2`、`text-ink-2`、`bg-pill` …），不要寫死顏色。
 - 修改後執行後端測試與前端 tsc／lint；改到流程時實際操作一次。

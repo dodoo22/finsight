@@ -3,11 +3,11 @@
 import { Download, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Badge, Button, Card, cn, Empty, ErrorBox, Input, Loading, PageHeader, RiskBadge, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, cn, Empty, ErrorBox, Input, Loading, PageHeader, RiskBadge, Tabs, Td, Th } from "@/components/ui";
 import { ApiError, del, post, put } from "@/lib/api";
 import { fmt, fmtDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import { useCompare, useMeta } from "@/lib/providers";
+import { PALETTES, useAppearance, useCompare, useMeta } from "@/lib/providers";
 import type { Classification } from "@/lib/types";
 
 // ------------------------------------------------------------------ 收藏清單
@@ -19,7 +19,7 @@ export function WatchlistView() {
       <PageHeader title="收藏清單" description="追蹤您關注的企業。" />
       {error && <ErrorBox>{error}</ErrorBox>}
       {!data ? <Loading /> : data.items.length === 0 ? <Empty>尚未收藏企業。可在結果表、企業探索或公司頁點選收藏。</Empty> : (
-        <div className="rounded-lg border border-line bg-surface">
+        <div className="rounded-2xl border border-line bg-glass-2">
           <table className="w-full border-collapse text-[13px]">
             <thead><tr><Th>公司</Th><Th className="text-right">ROE</Th><Th className="text-right">營收成長</Th><Th className="text-right">負債比</Th><Th className="text-right">本益比</Th><Th>風險</Th><Th>收藏時間</Th><Th className="text-right">操作</Th></tr></thead>
             <tbody>
@@ -57,7 +57,7 @@ export function HistoryView() {
       <PageHeader title="分析紀錄" description="每次執行都會保存當時的策略版本、條件與結果，方便回溯比較。" />
       {error && <ErrorBox>{error}</ErrorBox>}
       {!data ? <Loading /> : data.runs.length === 0 ? <Empty>尚無分析紀錄</Empty> : (
-        <div className="rounded-lg border border-line bg-surface">
+        <div className="rounded-2xl border border-line bg-glass-2">
           <table className="w-full border-collapse text-[13px]">
             <thead><tr><Th>執行時間</Th><Th>策略</Th><Th>資料</Th><Th className="text-right">完全</Th><Th className="text-right">部分</Th><Th className="text-right">資料不足</Th><Th className="text-right">不符合</Th><Th>評分前段</Th><Th /></tr></thead>
             <tbody>
@@ -105,6 +105,7 @@ export function SettingsView() {
   return (
     <div className="mx-auto max-w-[1200px] space-y-4 p-6">
       <PageHeader title="系統設定" />
+      <AppearanceCard />
       <Card title="AI 設定" subtitle="API Key 只存在後端 .env，不會傳到瀏覽器。">
         {ds.data ? (
           <div className="text-[13px]">
@@ -141,7 +142,7 @@ export function SettingsView() {
         {!ds.data ? <Loading /> : (
           <div className="space-y-3">
             {ds.data.sources.map((s) => (
-              <div key={s.key} className="rounded-md border border-line p-3 text-[13px]">
+              <div key={s.key} className="rounded-xl border border-line p-3 text-[13px]">
                 <div className="mb-1 flex items-center gap-2 font-medium">{s.name}<Badge tone={STATUS[s.status]?.tone ?? "neutral"}>{STATUS[s.status]?.label ?? s.status}</Badge></div>
                 <dl className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-0.5 text-xs text-ink-2">
                   <dt className="text-ink-3">範圍</dt><dd>{s.coverage}</dd>
@@ -223,7 +224,7 @@ function DataSourceCard() {
       <div className="space-y-4 text-[13px]">
         <div className="grid gap-2 sm:grid-cols-2">
           {sources.map((s) => (
-            <div key={s.key} className={cn("flex items-center justify-between rounded-md border px-3 py-2.5", s.key === active ? "border-accent bg-accent-soft/40" : "border-line")}>
+            <div key={s.key} className={cn("flex items-center justify-between rounded-xl border px-3 py-2.5", s.key === active ? "border-accent bg-accent-soft/40" : "border-line")}>
               <div>
                 <div className="font-medium">{s.label}</div>
                 <div className="text-xs text-ink-3">{s.company_count} 家{s.latest_annual ? `・最新年度 FY${s.latest_annual}` : ""}</div>
@@ -234,7 +235,7 @@ function DataSourceCard() {
           ))}
         </div>
 
-        <div className="rounded-md border border-line p-3">
+        <div className="rounded-xl border border-line p-3">
           <div className="mb-1 font-medium">從 FinMind 匯入真實財報</div>
           <p className="mb-2 text-xs text-ink-3">
             {finmind.token_configured ? "已設定 FINMIND_TOKEN。" : "未設定 FINMIND_TOKEN：可匯入，但每小時請求額度較低（每家公司約 5 次請求）。"}
@@ -245,7 +246,7 @@ function DataSourceCard() {
             <Button variant="primary" onClick={startImport} disabled={running}>{running ? "匯入中…" : "開始匯入"}</Button>
           </div>
           {(running || job.progress.length > 0) && (
-            <div className="mt-2 max-h-40 overflow-auto rounded bg-page p-2 font-mono text-[11px] text-ink-2">
+            <div className="mt-2 max-h-40 overflow-auto rounded-lg bg-well p-2 font-mono text-[11px] text-ink-2">
               {job.progress.map((l, i) => <div key={i}>{l}</div>)}
               {running && <div className="text-ink-3">下載中…</div>}
             </div>
@@ -253,6 +254,36 @@ function DataSourceCard() {
           {job.result && <p className={cn("mt-2 text-xs", job.result.status === "ok" ? "text-good-ink" : "text-warn-ink")}>{job.result.message}</p>}
         </div>
         {err && <ErrorBox>{err}</ErrorBox>}
+      </div>
+    </Card>
+  );
+}
+
+// ------------------------------------------------------------------ 外觀
+function AppearanceCard() {
+  const { theme, setTheme, palette, setPalette } = useAppearance();
+  return (
+    <Card title="外觀" subtitle="主題與配色只存在這台裝置的瀏覽器。圖表資料色固定使用色盲友善配色，不隨配色改變。">
+      <div className="flex flex-wrap items-center gap-6 text-[13px]">
+        <div className="flex items-center gap-3">
+          <span className="text-ink-2">主題</span>
+          <Tabs value={theme} onChange={setTheme} items={[{ value: "light" as const, label: "淺色" }, { value: "dark" as const, label: "深色" }]} />
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-ink-2">配色</span>
+          <div className="flex gap-2" role="radiogroup" aria-label="配色">
+            {PALETTES.map((p) => (
+              <button key={p.id} type="button" role="radio" aria-checked={palette === p.id} onClick={() => setPalette(p.id)}
+                className={cn("flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3 text-xs font-semibold transition-colors",
+                  palette === p.id ? "bg-pill text-on-pill" : "bg-glass-2 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line)] hover:text-ink")}>
+                <span className="flex -space-x-1.5">
+                  {p.swatch.map((c) => <span key={c} className="h-5 w-5 rounded-full ring-2 ring-[var(--color-glass-3)]" style={{ background: c }} />)}
+                </span>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </Card>
   );

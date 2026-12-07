@@ -9,13 +9,21 @@ import {
   RadarChart as RRadarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { fmt, fmtNumberShort } from "@/lib/format";
+import { useAppearance } from "@/lib/providers";
 import type { SeriesPoint } from "@/lib/types";
 
+// Validated dataviz palette — light steps on light surfaces, dark steps on dark (selected, not flipped).
 export const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
-const GRID = "#e7e7e7";
-const AXIS = "#c2c2c2";
-const INK2 = "#666666";
-const TICK = { fill: INK2, fontSize: 11 };
+const SERIES_DARK = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23"];
+const LIGHT = { series: SERIES, grid: "#e2e6e9", axis: "#c2c2c2", ink2: "#5f6d78", dot: "#ffffff", negative: "#ec4647", cursor: "rgba(20,32,42,0.05)" };
+const DARK = { series: SERIES_DARK, grid: "#303030", axis: "#474747", ink2: "#9c9c9c", dot: "#1a242b", negative: "#eb6263", cursor: "rgba(255,255,255,0.06)" };
+const ANIM = { isAnimationActive: true, animationDuration: 700, animationEasing: "ease-out" as const };
+
+function useChartTheme() {
+  const { theme } = useAppearance();
+  const c = theme === "dark" ? DARK : LIGHT;
+  return { ...c, tick: { fill: c.ink2, fontSize: 11 } };
+}
 
 export interface Series { key: string; label: string; data: SeriesPoint[] }
 
@@ -32,7 +40,7 @@ function merge(series: Series[]) {
 function TooltipBox({ active, payload, label, unit }: { active?: boolean; payload?: { name: string; value: number | null; color: string }[]; label?: string; unit?: string | null }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs shadow-sm">
+    <div className="pop rounded-xl px-3 py-2 text-xs">
       <div className="mb-1 font-medium text-ink">{label}</div>
       {payload.map((p) => (
         <div key={p.name} className="flex items-center gap-2 text-ink-2">
@@ -46,19 +54,20 @@ function TooltipBox({ active, payload, label, unit }: { active?: boolean; payloa
 }
 
 export function TrendChart({ series, unit, height = 220, zeroLine }: { series: Series[]; unit?: string | null; height?: number; zeroLine?: boolean }) {
+  const c = useChartTheme();
   const data = merge(series);
   return (
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-        <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey="period" tick={TICK} tickLine={false} axisLine={{ stroke: AXIS }} />
-        <YAxis tick={TICK} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => fmtNumberShort(v, unit)} />
-        {zeroLine && <ReferenceLine y={0} stroke={AXIS} />}
+        <CartesianGrid stroke={c.grid} vertical={false} />
+        <XAxis dataKey="period" tick={c.tick} tickLine={false} axisLine={{ stroke: c.axis }} />
+        <YAxis tick={c.tick} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => fmtNumberShort(v, unit)} />
+        {zeroLine && <ReferenceLine y={0} stroke={c.axis} />}
         <Tooltip content={<TooltipBox unit={unit} />} />
-        {series.length > 1 && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, color: INK2 }} />}
+        {series.length > 1 && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, color: c.ink2 }} />}
         {series.map((s, i) => (
-          <Line key={s.key} type="linear" dataKey={s.key} name={s.label} stroke={SERIES[i % SERIES.length]} strokeWidth={2}
-            dot={{ r: 4, strokeWidth: 2, stroke: "#fff", fill: SERIES[i % SERIES.length] }} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />
+          <Line key={s.key} type="linear" dataKey={s.key} name={s.label} stroke={c.series[i % c.series.length]} strokeWidth={2}
+            dot={{ r: 4, strokeWidth: 2, stroke: c.dot, fill: c.series[i % c.series.length] }} activeDot={{ r: 5 }} connectNulls={false} {...ANIM} />
         ))}
       </LineChart>
     </ResponsiveContainer>
@@ -66,18 +75,19 @@ export function TrendChart({ series, unit, height = 220, zeroLine }: { series: S
 }
 
 export function BarTrend({ data, unit, height = 220, label, colorIndex = 0 }: { data: SeriesPoint[]; unit?: string | null; height?: number; label: string; colorIndex?: number }) {
+  const c = useChartTheme();
   const rows = data.map((p) => ({ period: p.period, [label]: p.value }));
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} barCategoryGap="30%">
-        <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey="period" tick={TICK} tickLine={false} axisLine={{ stroke: AXIS }} />
-        <YAxis tick={TICK} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => fmtNumberShort(v, unit)} />
-        <ReferenceLine y={0} stroke={AXIS} />
-        <Tooltip content={<TooltipBox unit={unit} />} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
-        <Bar dataKey={label} name={label} radius={[4, 4, 0, 0]} isAnimationActive={false}>
+        <CartesianGrid stroke={c.grid} vertical={false} />
+        <XAxis dataKey="period" tick={c.tick} tickLine={false} axisLine={{ stroke: c.axis }} />
+        <YAxis tick={c.tick} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => fmtNumberShort(v, unit)} />
+        <ReferenceLine y={0} stroke={c.axis} />
+        <Tooltip content={<TooltipBox unit={unit} />} cursor={{ fill: c.cursor }} />
+        <Bar dataKey={label} name={label} radius={[4, 4, 0, 0]} {...ANIM}>
           {rows.map((r, i) => (
-            <Cell key={i} fill={(r[label] as number) < 0 ? "#ec4647" : SERIES[colorIndex]} />
+            <Cell key={i} fill={(r[label] as number) < 0 ? c.negative : c.series[colorIndex]} />
           ))}
         </Bar>
       </BarChart>
@@ -87,18 +97,19 @@ export function BarTrend({ data, unit, height = 220, label, colorIndex = 0 }: { 
 
 /** Grouped bars of several same-unit metrics over periods (e.g. cash-flow components). */
 export function GroupedBars({ series, unit, height = 240 }: { series: Series[]; unit?: string | null; height?: number }) {
+  const c = useChartTheme();
   const data = merge(series);
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} barGap={2}>
-        <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey="period" tick={TICK} tickLine={false} axisLine={{ stroke: AXIS }} />
-        <YAxis tick={TICK} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => fmtNumberShort(v, unit)} />
-        <ReferenceLine y={0} stroke={AXIS} />
-        <Tooltip content={<TooltipBox unit={unit} />} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
-        <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, color: INK2 }} />
+        <CartesianGrid stroke={c.grid} vertical={false} />
+        <XAxis dataKey="period" tick={c.tick} tickLine={false} axisLine={{ stroke: c.axis }} />
+        <YAxis tick={c.tick} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => fmtNumberShort(v, unit)} />
+        <ReferenceLine y={0} stroke={c.axis} />
+        <Tooltip content={<TooltipBox unit={unit} />} cursor={{ fill: c.cursor }} />
+        <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, color: c.ink2 }} />
         {series.map((s, i) => (
-          <Bar key={s.key} dataKey={s.key} name={s.label} fill={SERIES[i % SERIES.length]} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+          <Bar key={s.key} dataKey={s.key} name={s.label} fill={c.series[i % c.series.length]} radius={[3, 3, 0, 0]} {...ANIM} />
         ))}
       </BarChart>
     </ResponsiveContainer>
@@ -111,6 +122,7 @@ export function PercentileRadar({ axes, series, height = 260 }: {
   series: { key: string; label: string; values: Record<string, number | null> }[];
   height?: number;
 }) {
+  const c = useChartTheme();
   const shown = series.slice(0, 3);
   const data = axes.map((a) => {
     const row: Record<string, string | number | null> = { axis: a.label };
@@ -120,11 +132,11 @@ export function PercentileRadar({ axes, series, height = 260 }: {
   return (
     <ResponsiveContainer width="100%" height={height}>
       <RRadarChart data={data} outerRadius="72%">
-        <PolarGrid stroke={GRID} />
-        <PolarAngleAxis dataKey="axis" tick={{ fill: INK2, fontSize: 11 }} />
+        <PolarGrid stroke={c.grid} />
+        <PolarAngleAxis dataKey="axis" tick={{ fill: c.ink2, fontSize: 11 }} />
         <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
         <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
-          <div className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs shadow-sm">
+          <div className="pop rounded-xl px-3 py-2 text-xs">
             <div className="mb-1 font-medium">{label}</div>
             {payload.map((p) => (
               <div key={String(p.name)} className="flex gap-2 text-ink-2">
@@ -133,9 +145,9 @@ export function PercentileRadar({ axes, series, height = 260 }: {
               </div>
             ))}
           </div>) : null} />
-        {shown.length > 1 && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, color: INK2 }} />}
+        {shown.length > 1 && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, color: c.ink2 }} />}
         {shown.map((s, i) => (
-          <Radar key={s.key} dataKey={s.key} name={s.label} stroke={SERIES[i]} strokeWidth={2} fill={SERIES[i]} fillOpacity={0.12} isAnimationActive={false} />
+          <Radar key={s.key} dataKey={s.key} name={s.label} stroke={c.series[i]} strokeWidth={2} fill={c.series[i]} fillOpacity={0.12} {...ANIM} />
         ))}
       </RRadarChart>
     </ResponsiveContainer>
@@ -145,10 +157,10 @@ export function PercentileRadar({ axes, series, height = 260 }: {
 /** Simple horizontal proportion bar (HTML) — used for condition impact. */
 export function MeterBar({ value, max, tone = "accent" }: { value: number; max: number; tone?: "accent" | "good" | "bad" | "warn" }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  const color = { accent: "#257de0", good: "#0aac23", bad: "#dc3c3d", warn: "#fbb315" }[tone];
+  const color = { accent: "var(--color-accent)", good: "var(--color-good)", bad: "var(--color-bad)", warn: "var(--color-warn)" }[tone];
   return (
-    <div className="h-1.5 w-full rounded-full bg-page">
-      <div className="h-1.5 rounded-full" style={{ width: `${pct}%`, background: color }} />
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-well">
+      <div className="h-1.5 rounded-full transition-[width] duration-700 ease-out" style={{ width: `${pct}%`, background: color }} />
     </div>
   );
 }

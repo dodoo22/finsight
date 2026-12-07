@@ -88,13 +88,13 @@ export function StrategyBuilder({ initial }: { initial?: StrategySummary }) {
   const issues = preview?.validation ? [...preview.validation.errors, ...preview.validation.warnings] : [];
 
   return (
-    <div className="grid grid-cols-1 xl:h-screen xl:grid-cols-[340px_minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-1 gap-3 p-3 lg:p-4 xl:h-full xl:grid-cols-[340px_minmax(0,1fr)_340px] xl:gap-4">
       <AiPanel onAddNodes={(nodes, root) => {
         setDef((d) => ({ ...d, root: { ...d.root, logic: d.root.children.length ? d.root.logic : root ?? d.root.logic, children: [...d.root.children, ...nodes.map(reId)] } }));
       }} onSuggestName={(n) => { if (!name) setName(n); }} />
 
       {/* ------------------------------------------------ middle: structured editor */}
-      <div className="min-w-0 border-line bg-page px-5 py-4 xl:overflow-y-auto xl:border-x">
+      <div className="thin-scroll min-w-0 px-1 py-1 xl:overflow-y-auto">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="策略名稱" className="h-9 w-64 text-[15px] font-semibold" />
           {version && <Badge tone="outline">第 {version} 版</Badge>}
@@ -120,14 +120,14 @@ export function StrategyBuilder({ initial }: { initial?: StrategySummary }) {
           <div className="mt-3 space-y-1">
             {preview.validation.errors.filter((e) => !e.condition_id).map((e, i) => <ErrorBox key={i}>{e.message}</ErrorBox>)}
             {preview.validation.warnings.filter((w) => !w.condition_id).map((w, i) => (
-              <div key={i} className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-warn-ink">{w.message}</div>
+              <div key={i} className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn-ink">{w.message}</div>
             ))}
           </div>
         )}
       </div>
 
       {/* ------------------------------------------------ right: live results & impact */}
-      <div className="bg-surface px-4 py-4 xl:overflow-y-auto">
+      <div className="pane thin-scroll px-5 py-5 xl:overflow-y-auto">
         <ResultsPanel preview={preview} loading={previewLoading} isSim={!!dataset?.is_simulated} />
         <ImpactPanel diag={diag} onApply={(s) => {
           setDef((d) => applyPatch(d, s));
@@ -157,14 +157,14 @@ function ResultsPanel({ preview, loading, isSim }: { preview: ScreenResponse | n
       </div>
       <div className="grid grid-cols-2 gap-2">
         {([["full", "完全符合"], ["partial", "部分符合"], ["insufficient", "資料不足"], ["fail", "不符合"]] as const).map(([k, label]) => (
-          <div key={k} className="rounded-md border border-line px-3 py-2">
+          <div key={k} className="rounded-xl border border-line px-3 py-2">
             <div className="flex items-center gap-1 text-[11px] text-ink-3"><StatusBadge status={k} compact />{label}</div>
             <div className="tabular mt-0.5 text-xl font-semibold">{c[k]}</div>
           </div>
         ))}
       </div>
       {top.length > 0 && (
-        <ul className="mt-3 divide-y divide-line rounded-md border border-line">
+        <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
           {top.map((r) => (
             <li key={r.code} className="flex items-center gap-2 px-2.5 py-1.5 text-xs">
               <Link href={`/companies/${r.code}`} className="flex-1 truncate hover:text-accent">
@@ -202,7 +202,7 @@ function ImpactPanel({ diag, onApply }: { diag: Diagnostics | null; onApply: (s:
         </ul>
       </div>
       {diag.conflicts.length > 0 && (
-        <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-warn-ink">
+        <div className="rounded-xl bg-warn-soft p-2.5 text-xs text-warn-ink">
           <div className="mb-1 flex items-center gap-1 font-medium"><AlertTriangle className="h-3.5 w-3.5" />條件衝突</div>
           {diag.conflicts.map((c, i) => <p key={i}>{c.message}</p>)}
         </div>
@@ -214,7 +214,7 @@ function ImpactPanel({ diag, onApply }: { diag: Diagnostics | null; onApply: (s:
           <p className="mb-2 text-[11px] text-ink-3">{diag.note}</p>
           <ul className="space-y-1.5">
             {diag.suggestions.slice(0, 8).map((s, i) => (
-              <li key={i} className={cn("rounded-md border px-2.5 py-2 text-xs", pending === s ? "border-accent bg-accent-soft/40" : "border-line")}>
+              <li key={i} className={cn("rounded-xl border px-2.5 py-2 text-xs", pending === s ? "border-accent bg-accent-soft/40" : "border-line")}>
                 <div className="text-ink">{s.description}</div>
                 <div className="mt-1 flex items-center justify-between text-[11px] text-ink-3">
                   <span className="tabular">通過硬性條件 {s.before_count} <ArrowRight className="inline h-3 w-3" /> {s.after_count} 家（+{s.added.length}）</span>
@@ -276,7 +276,7 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
   const markApplied = (i: number, key: string) => setMsgs((ms) => ms.map((m, k) => (k === i ? { ...m, applied: new Set([...(m.applied ?? []), key]) } : m)));
 
   return (
-    <div className="flex min-h-0 flex-col border-b border-line bg-surface xl:border-b-0">
+    <div className="pane flex min-h-0 flex-col overflow-hidden">
       <div className="border-b border-line px-4 py-3">
         <div className="flex items-center gap-2 text-[13px] font-semibold"><Sparkles className="h-4 w-4 text-accent" />以自然語言描述準則</div>
         <p className="mt-1 text-[11px] text-ink-3">
@@ -291,20 +291,20 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
             <p>範例：</p>
             {["找出近五年營收持續成長的企業", "ROE 必須大於 15%，且不能單純依靠高財務槓桿", "營業現金流應持續為正，負債比率不能高於同產業平均",
               "近三年毛利率不能持續下降，本益比不能明顯高於自身歷史水準", "我想找營收穩定成長的公司", "排除獲利主要來自一次性業外收益的企業"].map((ex) => (
-              <button key={ex} onClick={() => setText(ex)} className="block w-full rounded border border-line px-2 py-1.5 text-left text-ink-2 hover:bg-page">{ex}</button>
+              <button key={ex} onClick={() => setText(ex)} className="block w-full rounded-xl bg-glass-2 px-3 py-2 text-left text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line)] transition-colors hover:bg-glass-3 hover:text-ink">{ex}</button>
             ))}
           </div>
         )}
         {msgs.map((m, i) => m.role === "user" ? (
-          <div key={i} className="ml-6 rounded-md bg-accent-soft px-3 py-2 text-[13px] text-ink">{m.text}</div>
+          <div key={i} className="ml-6 rounded-2xl rounded-br-md bg-pill px-3.5 py-2.5 text-[13px] text-on-pill">{m.text}</div>
         ) : (
-          <div key={i} className="space-y-2 rounded-md border border-line px-3 py-2 text-[13px]">
+          <div key={i} className="space-y-2 rounded-xl border border-line px-3 py-2 text-[13px]">
             <div className="flex items-center gap-1.5">
               <Badge tone={m.parse?.mode === "llm" ? "accent" : "warn"}>{m.parse?.mode === "llm" ? `AI · ${m.parse.model}` : "示範模式（非 AI）"}</Badge>
             </div>
             <p className="text-ink-2">{m.text}</p>
             {m.parse && m.parse.nodes.length > 0 && (
-              <div className="rounded bg-page p-2">
+              <div className="rounded-lg bg-well p-2">
                 <div className="mb-1 text-[11px] font-medium text-ink-3">建議條件（尚未套用）</div>
                 <ul className="space-y-0.5 text-xs">
                   {m.parse.nodes.map((n) => <li key={n.id}>• {describeNode(n)}</li>)}
@@ -317,13 +317,13 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
               </div>
             )}
             {m.parse?.clarifications.map((q) => (
-              <div key={q.id} className="rounded border border-amber-200 bg-amber-50/60 p-2">
+              <div key={q.id} className="rounded-lg bg-warn-soft p-2">
                 <div className="mb-1.5 text-xs font-medium text-ink">{q.question}</div>
                 <div className="space-y-1">
                   {q.options.map((o) => (
                     <button key={o.id} disabled={m.applied?.has(q.id)}
                       onClick={() => { onAddNodes(o.nodes); markApplied(i, q.id); logEvent("clarification_answered", { question: q.question, option: o.label }); }}
-                      className="block w-full rounded border border-line bg-surface px-2 py-1.5 text-left text-xs hover:border-accent disabled:opacity-50">
+                      className="block w-full rounded-lg border border-line bg-glass-2 px-2 py-1.5 text-left text-xs hover:border-accent disabled:opacity-50">
                       <div className="font-medium text-ink">{o.label}</div>
                       <div className="text-[11px] text-ink-3">{o.description}</div>
                     </button>
@@ -346,7 +346,7 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
           placeholder="例如：ROE 大於 15%，近三年毛利率不能持續下降…"
-          className="w-full resize-none rounded-md border border-line-strong px-2.5 py-2 text-[13px] outline-none focus:border-accent" />
+          className="w-full resize-none rounded-2xl bg-glass-2 px-3 py-2.5 text-[13px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] outline-none transition-shadow placeholder:text-ink-3 focus:shadow-[inset_0_0_0_1.5px_var(--color-ink)]" />
         <div className="mt-1.5 flex items-center justify-between">
           <span className="text-[11px] text-ink-3">⌘/Ctrl + Enter 送出</span>
           <Button size="sm" variant="primary" onClick={send} loading={busy} disabled={!text.trim()}><CornerDownLeft className="h-3 w-3" />解析</Button>

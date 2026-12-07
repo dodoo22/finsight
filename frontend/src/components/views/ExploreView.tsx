@@ -60,7 +60,7 @@ export function ExploreView() {
       </div>
       {error && <ErrorBox>{error}</ErrorBox>}
       {!data ? <Loading /> : (
-        <div className="max-h-[calc(100vh-190px)] overflow-auto rounded-lg border border-line bg-surface">
+        <div className="max-h-[calc(100vh-190px)] overflow-auto rounded-2xl border border-line bg-glass-2">
           <table className="w-full border-collapse text-[13px]">
             <thead><tr>
               <Th onClick={() => ts("code")} sorted={sd("code")}>公司</Th><Th>產業</Th>
@@ -69,7 +69,7 @@ export function ExploreView() {
             </tr></thead>
             <tbody>
               {rows.map((c) => (
-                <tr key={c.code} className="hover:bg-page/70">
+                <tr key={c.code} className="hover:bg-well/70">
                   <Td><Link href={`/companies/${c.code}`} className="font-medium hover:text-accent"><span className="tabular text-ink-3">{c.code}</span> {c.name}</Link></Td>
                   <Td className="text-ink-2">{c.industry}<span className="text-ink-3">・{c.market}</span></Td>
                   {COLS.map((col) => <Td key={col.key} className="tabular text-right">{fmt(c.key_metrics[col.key], col.unit)}</Td>)}
