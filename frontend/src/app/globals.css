@@ -8,18 +8,18 @@
   --font-sans: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
 
   /* surfaces — default palette「暖陽」: white page, apricot / butter glow, navy ink */
-  --color-page: #fdfbf6;
-  --color-surface: #fffdf9;       /* solid float: menus, inputs, sticky headers */
-  --color-glass: rgb(255 255 255 / 0.56);
-  --color-glass-2: rgb(255 255 255 / 0.72);
+  --color-page: #ffffff;
+  --color-surface: #ffffff;       /* solid float: menus, inputs, sticky headers */
+  --color-glass: rgb(255 255 255 / 0.7);
+  --color-glass-2: rgb(255 255 255 / 0.85);
   --color-glass-3: rgb(255 255 255 / 0.93);
   --color-rim: rgb(255 255 255 / 0.88);
   --color-well: rgb(60 40 15 / 0.055);
   --color-line: rgb(60 40 15 / 0.09);
   --color-line-strong: rgb(60 40 15 / 0.17);
-  --color-mesh-a: #f8e6cc;
-  --color-mesh-b: #fbf1dc;
-  --color-mesh-c: #f5e0d0;
+  --color-mesh-a: #fcf1e3;
+  --color-mesh-b: #fefaf1;
+  --color-mesh-c: #fbf0e8;
 
   /* ink */
   --color-ink: #1c2340;
@@ -63,7 +63,7 @@
   --color-chart-tick: #5f6d78;
 
   --radius-pane: 22px;
-  --shadow-pane: inset 0 0 0 1px var(--color-rim), 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 24px 48px -30px rgb(120 70 20 / 0.26);
+  --shadow-pane: inset 0 0 0 1px rgb(60 40 15 / 0.07), 0 1px 2px rgb(60 40 15 / 0.04), 0 24px 48px -32px rgb(120 80 30 / 0.2);
   --shadow-pop: 0 24px 60px -18px rgb(60 40 20 / 0.3), 0 2px 6px rgb(60 40 20 / 0.08);
 }
 
