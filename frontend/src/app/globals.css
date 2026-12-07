@@ -5,7 +5,6 @@
    Chart series and status colours are NOT themed per palette: they follow the validated dataviz palette
    (fixed categorical order; status always paired with icon + label), stepped separately for dark mode. */
 @theme {
-  --font-display: "Iowan Old Style", "Songti TC", "Noto Serif TC", "Source Han Serif TC", Georgia, serif;
   --font-sans: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
 
   /* type scale: one step larger than Tailwind's xs for CJK legibility */
@@ -191,7 +190,6 @@ select option { background: var(--color-surface); color: var(--color-ink); }
   .pop { background: var(--color-surface); box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--color-line); }
   /* solid KPI tiles re-point the ink they contain */
   .tile { border-radius: var(--radius-pane); color: var(--color-tile-ink); --color-ink: var(--color-tile-ink); box-shadow: inset 0 0 0 1px var(--color-line); }
-  .font-display { font-family: var(--font-display); }
   .tile-sky { background: var(--color-tile-sky); }
   .tile-mint { background: var(--color-tile-mint); }
   .tile-lemon { background: var(--color-tile-lemon); }

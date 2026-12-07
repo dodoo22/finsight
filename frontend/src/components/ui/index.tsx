@@ -1,7 +1,7 @@
 "use client";
 
 // UI primitives — Corbel-style glass UI (pill buttons, glass panes, sliding segmented control,
-// count-up numbers, serif page titles). All colours come from the theme tokens in globals.css,
+// count-up numbers). All colours come from the theme tokens in globals.css,
 // so light / dark and the four palettes apply everywhere. Motion respects prefers-reduced-motion
 // (MotionConfig reducedMotion="user" in the root layout).
 
@@ -151,10 +151,10 @@ export function Tabs<T extends string>({ value, onChange, items, small }:
   );
 }
 
-/** Page title: serif display face, settles in as one line. */
+/** Page title: settles in as one line. */
 export function RiseTitle({ text }: { text: string }) {
   return (
-    <motion.h1 className="font-display text-[30px] font-normal leading-[1.15] tracking-[-0.01em] lg:text-[34px]"
+    <motion.h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.025em] lg:text-[32px]"
       initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: EXPO }}>
       {text}
     </motion.h1>

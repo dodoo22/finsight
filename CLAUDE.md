@@ -42,5 +42,5 @@ cd frontend && npx tsc --noEmit && npm run lint && npm run build
 - LLM 輸出一定要經過 JSON Schema 與 `validate_definition` 驗證；回應帶 `requires_confirmation: true`。
 - 前端：頁面檔是薄的 server component；畫面放在 `src/components/views/*`。讀取 `params`／`searchParams` 的元件要包在 `<Suspense>` 中。避免在 effect 中直接 `setState`（用 `src/lib/hooks.ts` 的 `useAsync`）。
 - 圖表：系列色依 `--color-series-1..6` 固定順序（深色模式用 dark steps，見 `charts/index.tsx`）；狀態色（good／warn／bad）一定搭配圖示與文字；單一 Y 軸；雷達圖最多 3 組。圖表資料色不隨配色主題改變。
-- 介面風格（2026-12-08 使用者要「高級感、不要可愛風」）：卡片（`.pane`）小圓角 12px＋髮絲邊框、幾乎無陰影；按鈕／標籤／分頁為小圓角矩形（不用全圓膠囊）；頂部導覽列為文字連結＋細底線；頁面標題用襯線字（`font-display`）；字重以 400／500 為主；動畫只用短距淡入與數字滾動，不做彈跳或逐字動畫（`motion`，遵守 prefers-reduced-motion）。淺色／深色 × 極簡白（預設：黑／灰／白，白底＋極淡灰色光暈與淡點陣聲納背景 SonarGrid，低調高級感；使用者不要橘黃色，2026-12-07）／粉彩／黑白／海洋／鼠尾草五種配色，全部由 `globals.css` 的 token 控制；元件只用 token class（`bg-glass-2`、`text-ink-2`、`bg-pill` …），不要寫死顏色。
+- 介面風格（2026-12-08 使用者要「高級感、不要可愛風」）：卡片（`.pane`）小圓角 12px＋髮絲邊框、幾乎無陰影；按鈕／標籤／分頁為小圓角矩形（不用全圓膠囊）；頂部導覽列為文字連結＋細底線；字體維持無襯線（使用者試過襯線標題後改回，2026-12-08）；字重以 400／500 為主；動畫只用短距淡入與數字滾動，不做彈跳或逐字動畫（`motion`，遵守 prefers-reduced-motion）。淺色／深色 × 極簡白（預設：黑／灰／白，白底＋極淡灰色光暈與淡點陣聲納背景 SonarGrid，低調高級感；使用者不要橘黃色，2026-12-07）／粉彩／黑白／海洋／鼠尾草五種配色，全部由 `globals.css` 的 token 控制；元件只用 token class（`bg-glass-2`、`text-ink-2`、`bg-pill` …），不要寫死顏色。
 - 修改後執行後端測試與前端 tsc／lint；改到流程時實際操作一次。

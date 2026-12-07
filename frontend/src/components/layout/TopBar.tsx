@@ -92,7 +92,7 @@ export function TopBar() {
       <div className="flex items-center gap-3">
         <Link href="/" className="flex shrink-0 items-center gap-2 text-ink">
           <span className="grid h-9 w-9 place-items-center rounded-lg bg-pill text-on-pill"><Logo /></span>
-          <span className="font-display hidden text-[19px] tracking-[0.005em] sm:inline">FinSight</span>
+          <span className="hidden text-[15px] font-bold tracking-[-0.01em] sm:inline">FinSight</span>
         </Link>
         <div className="hidden min-w-0 flex-1 justify-center lg:flex"><NavPills id="wide" /></div>
         <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
