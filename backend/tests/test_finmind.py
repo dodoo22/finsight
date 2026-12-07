@@ -100,3 +100,37 @@ def test_non_standard_par_value_uses_net_income_over_eps():
     q4 = [r for r in ci.quarterly if r["fiscal_quarter"] == 4][0]
     assert q4["shares_outstanding"] == pytest.approx(500)   # 2,000 thousand NTD ÷ 4 NTD = 500 thousand shares
     assert any("面額" in n for n in ci.notes)
+
+
+def test_industry_variants_merged_and_all_codes_filtered():
+    from app.data.finmind import all_company_codes
+    info = company_info([
+        {"stock_id": "2301", "stock_name": "甲", "industry_category": "其他電子業", "type": "twse"},
+        {"stock_id": "3001", "stock_name": "乙", "industry_category": "其他電子類", "type": "tpex"},
+        {"stock_id": "2881", "stock_name": "金", "industry_category": "金融保險", "type": "twse"},
+        {"stock_id": "0050", "stock_name": "ETF", "industry_category": "ETF", "type": "twse"},
+        {"stock_id": "9105", "stock_name": "DR", "industry_category": "存託憑證", "type": "twse"},
+    ])
+    assert info["3001"]["industry"] == "其他電子業"
+    assert all_company_codes(info) == ["2301", "3001"]
+
+
+def test_quota_wait_then_retry(tmp_path, monkeypatch):
+    from app.data import finmind as fm
+    calls = {"n": 0}
+
+    def fake_fetch(self, *a):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise fm.QuotaExceeded("limit")
+        return [{"ok": 1}]
+
+    monkeypatch.setattr(fm.FinMindClient, "_fetch", fake_fetch)
+    monkeypatch.setattr(fm.time, "sleep", lambda s: None)
+    c = fm.FinMindClient(cache_dir=tmp_path, wait_on_quota=True, log=lambda m: None)
+    assert c.get("X", "1") == [{"ok": 1}] and calls["n"] == 2
+    assert c.get("X", "1") == [{"ok": 1}] and calls["n"] == 2      # cached
+    c2 = fm.FinMindClient(cache_dir=tmp_path, wait_on_quota=False, refresh=True)
+    calls["n"] = 0
+    with pytest.raises(fm.QuotaExceeded):
+        c2.get("X", "1")

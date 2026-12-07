@@ -53,7 +53,9 @@ API = "https://api.finmindtrade.com/api/v4/data"
 SOURCE = "finmind"
 START_DATE = "2018-01-01"  # FY2018 is kept as the base year for FY2019 growth rates
 CACHE_DIR = BACKEND_DIR / "data" / "finmind_cache"
-MIN_INTERVAL = 1.2  # seconds between requests — stays far below the hourly quota
+MIN_INTERVAL = 1.2  # seconds between requests (politeness); the hourly quota is handled by QUOTA_WAIT
+QUOTA_WAIT = 600     # on HTTP 402 (hourly quota reached) wait 10 minutes, then retry
+QUOTA_MAX_WAITS = 18  # give up after 3 hours of waiting
 
 # Large, liquid companies; at least three per industry so industry benchmarks have enough peers.
 DEFAULT_CODES = [
@@ -69,7 +71,8 @@ DEFAULT_CODES = [
     "2912", "5903", "8454",                                  # 貿易百貨
 ]
 FINANCIAL_INDUSTRIES = {"金融保險", "金融保險業", "金融業", "銀行業", "保險業", "證券業", "金控業"}
-GENERIC_CATEGORIES = {"電子工業", "ETF", "ETN", "受益證券", "存託憑證", "創新板股票", "其他", "大盤", "Index"}
+GENERIC_CATEGORIES = {"電子工業", "ETF", "ETN", "受益證券", "存託憑證", "創新板股票", "創新版股票", "其他", "大盤", "Index"}
+NON_COMPANY_CATEGORIES = {"ETF", "ETN", "受益證券", "存託憑證", "大盤", "Index"}
 
 
 class FinMindError(RuntimeError):
@@ -82,9 +85,12 @@ class QuotaExceeded(FinMindError):
 
 # --------------------------------------------------------------------------------------- client
 class FinMindClient:
-    def __init__(self, token: str = "", refresh: bool = False, cache_dir: Path = CACHE_DIR):
+    def __init__(self, token: str = "", refresh: bool = False, cache_dir: Path = CACHE_DIR,
+                 wait_on_quota: bool = False, log=print):
         self.headers = {"Authorization": f"Bearer {token}"} if token else {}
         self.refresh = refresh
+        self.wait_on_quota = wait_on_quota  # long imports: sleep until the hourly quota resets instead of stopping
+        self.log = log
         self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.requests = 0
@@ -96,6 +102,19 @@ class FinMindClient:
         path = self.cache_dir / f"{key}.json"
         if path.exists() and not self.refresh:
             return json.loads(path.read_text())
+        for attempt in range(QUOTA_MAX_WAITS + 1):
+            try:
+                data = self._fetch(dataset, data_id, start_date)
+                break
+            except QuotaExceeded:
+                if not self.wait_on_quota or attempt == QUOTA_MAX_WAITS:
+                    raise
+                self.log(f"  … 已達每小時請求上限，{QUOTA_WAIT // 60} 分鐘後重試（第 {attempt + 1} 次）")
+                time.sleep(QUOTA_WAIT)
+        path.write_text(json.dumps(data, ensure_ascii=False))
+        return data
+
+    def _fetch(self, dataset: str, data_id: str | None, start_date: str | None) -> list[dict]:
         wait = MIN_INTERVAL - (time.monotonic() - self._last)
         if wait > 0:
             time.sleep(wait)
@@ -116,9 +135,7 @@ class FinMindClient:
             raise QuotaExceeded(f"FinMind 請求額度已用完：{body.get('msg', '')}（請稍後再試或設定 FINMIND_TOKEN）")
         if status != 200:
             raise FinMindError(f"{dataset} {data_id}: {status} {body.get('msg', '')}")
-        data = body.get("data", [])
-        path.write_text(json.dumps(data, ensure_ascii=False))
-        return data
+        return body.get("data", [])
 
 
 # --------------------------------------------------------------------------------------- mapping
@@ -317,7 +334,8 @@ def build_company(code: str, info: dict, income: list[dict], balance: list[dict]
 
 
 def company_info(rows: list[dict]) -> dict[str, dict]:
-    """stock_id -> {stock_name, industry, market}; prefers a specific industry over generic groupings."""
+    """stock_id -> {stock_name, industry, market}; prefers a specific industry over generic groupings and
+    merges FinMind's spelling variants of the same industry (e.g. 「其他電子類」/「其他電子業」)."""
     out: dict[str, dict] = {}
     for r in rows:
         sid = r["stock_id"]
@@ -328,16 +346,47 @@ def company_info(rows: list[dict]) -> dict[str, dict]:
         cur = out.get(sid)
         if cur is None or (cur["industry"] in GENERIC_CATEGORIES and cat not in GENERIC_CATEGORIES):
             out[sid] = {"stock_name": r["stock_name"], "industry": cat, "market": market}
+    canon = normalise_industries({v["industry"] for v in out.values()})
+    for v in out.values():
+        v["industry"] = canon.get(v["industry"], v["industry"])
     return out
 
 
+INDUSTRY_ALIASES = {"觀光事業": "觀光餐旅"}  # TWSE renamed the category in 2023
+
+
+def normalise_industries(names: set[str]) -> dict[str, str]:
+    """Map variants ending in 類 to the 業 form (or the bare name) when that form exists."""
+    out = dict(INDUSTRY_ALIASES)
+    for n in names:
+        if n.endswith("類"):
+            stem = n[:-1]
+            if stem + "業" in names:
+                out[n] = stem + "業"
+            elif stem in names:
+                out[n] = stem
+    return out
+
+
+def all_company_codes(infos: dict[str, dict]) -> list[str]:
+    """Every listed / OTC common stock with a regular (non-financial) statement layout."""
+    return sorted(code for code, v in infos.items()
+                  if re.fullmatch(r"[1-9]\d{3}", code)
+                  and v["industry"] not in FINANCIAL_INDUSTRIES | NON_COMPANY_CATEGORIES)
+
+
 # --------------------------------------------------------------------------------------- import
-def import_companies(codes: list[str], refresh: bool = False, log=print) -> dict:
-    client = FinMindClient(get_settings().finmind_token, refresh=refresh)
+def import_companies(codes: list[str] | None, refresh: bool = False, log=print, wait_on_quota: bool = False,
+                     checkpoint_every: int = 100) -> dict:
+    """Import the given codes (None = every non-financial listed / OTC company)."""
+    client = FinMindClient(get_settings().finmind_token, refresh=refresh, wait_on_quota=wait_on_quota, log=log)
     infos = company_info(client.get("TaiwanStockInfo"))
+    if codes is None:
+        codes = all_company_codes(infos)
+        log(f"全部模式：{len(codes)} 家（已排除金融業、ETF 等）")
     imported, skipped, errors = [], [], []
     stop_reason = None
-    for code in codes:
+    for i, code in enumerate(codes, 1):
         info = infos.get(code)
         if info is None:
             skipped.append(f"{code}：TaiwanStockInfo 查無上市／上櫃資料")
@@ -361,8 +410,14 @@ def import_companies(codes: list[str], refresh: bool = False, log=print) -> dict
             continue
         _store(ci)
         imported.append(ci)
-        log(f"  ✓ {code} {ci.name}（{ci.industry}）年度 {len(ci.annual)} 期、季度 {len(ci.quarterly)} 期"
+        log(f"  ✓ [{i}/{len(codes)}] {code} {ci.name}（{ci.industry}）年度 {len(ci.annual)} 期、季度 {len(ci.quarterly)} 期"
             + (f"；{'、'.join(ci.notes)}" if ci.notes else ""))
+        if checkpoint_every and i % checkpoint_every == 0 and i < len(codes):
+            # lets the running app pick up what has been imported so far
+            with db.SessionLocal() as s:
+                s.add(DataSyncLog(source=SOURCE, status="running", record_count=0, finished_at=utcnow(),
+                                  message=f"FinMind 匯入進行中：{i}/{len(codes)}"))
+                s.commit()
 
     status = "ok" if not (errors or stop_reason) else ("partial" if imported else "error")
     msg = f"FinMind 匯入 {len(imported)} 家；略過 {len(skipped)}；錯誤 {len(errors)}；API 請求 {client.requests} 次"
@@ -408,13 +463,16 @@ def main() -> None:
 
     ap = argparse.ArgumentParser(description="匯入 FinMind 真實財報資料")
     ap.add_argument("--codes", nargs="*", help="股票代號（預設為內建清單）")
+    ap.add_argument("--all", action="store_true", help="匯入全部上市櫃非金融業公司（達到額度上限時自動等待後續傳）")
     ap.add_argument("--refresh", action="store_true", help="忽略本機快取，重新向 FinMind 下載")
     ap.add_argument("--activate", action="store_true", help="匯入後將系統切換為 FinMind 資料")
     args = ap.parse_args()
     create_tables()
-    codes = args.codes or DEFAULT_CODES
-    print(f"FinMind 匯入 {len(codes)} 家（{'使用 token' if get_settings().finmind_token else '未設定 token，額度較低'}）")
-    res = import_companies(codes, refresh=args.refresh)
+    codes = None if args.all else (args.codes or DEFAULT_CODES)
+    print(f"FinMind 匯入{'全部公司' if codes is None else f' {len(codes)} 家'}"
+          f"（{'使用 token' if get_settings().finmind_token else '未設定 token，額度較低'}）", flush=True)
+    res = import_companies(codes, refresh=args.refresh, wait_on_quota=args.all,
+                           log=lambda m: print(m, flush=True))
     print(res["message"])
     if args.activate and res["imported"]:
         with db.SessionLocal() as s:
