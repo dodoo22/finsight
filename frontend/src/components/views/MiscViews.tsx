@@ -2,9 +2,9 @@
 
 import { Download, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, RiskBadge, Td, Th } from "@/components/ui";
-import { del, put } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { Badge, Button, Card, cn, Empty, ErrorBox, Input, Loading, PageHeader, RiskBadge, Td, Th } from "@/components/ui";
+import { ApiError, del, post, put } from "@/lib/api";
 import { fmt, fmtDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { useCompare, useMeta } from "@/lib/providers";
@@ -98,7 +98,7 @@ export function SettingsView() {
   const research = useApi<{ consent: boolean; stats: { total: number; by_type: Record<string, number>; participants: number } }>("/api/settings/research");
   const [busy, setBusy] = useState(false);
   const STATUS: Record<string, { label: string; tone: "good" | "accent" | "neutral" | "warn" }> = {
-    active: { label: "使用中", tone: "good" }, verified: { label: "已實測端點", tone: "accent" },
+    integrated: { label: "已整合", tone: "good" }, verified: { label: "已實測端點", tone: "accent" },
     documented: { label: "依官方文件", tone: "neutral" }, not_integrated: { label: "未串接", tone: "warn" },
   };
 
@@ -135,7 +135,9 @@ export function SettingsView() {
         )}
       </Card>
 
-      <Card title="資料來源" subtitle="各來源的範圍、歷史資料與授權條款（2026-12-07 檢查）。目前分析使用模擬資料。">
+      <DataSourceCard />
+
+      <Card title="資料來源說明" subtitle="各來源的範圍、歷史資料與授權條款（2026-12-07 檢查）。">
         {!ds.data ? <Loading /> : (
           <div className="space-y-3">
             {ds.data.sources.map((s) => (
@@ -172,5 +174,86 @@ export function SettingsView() {
         </div>
       </Card>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ 資料來源切換與 FinMind 匯入
+interface SourcesInfo {
+  active: string;
+  sources: { key: string; label: string; company_count: number; latest_annual: number | null }[];
+  finmind: {
+    token_configured: boolean; default_codes: string[];
+    job: { running: boolean; progress: string[]; result: { status: string; message: string } | null };
+  };
+}
+
+function DataSourceCard() {
+  const info = useApi<SourcesInfo>("/api/data/sources");
+  const [codes, setCodes] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const running = !!info.data?.finmind.job.running;
+  const { reload } = info;
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(reload, 2000);
+    return () => clearInterval(t);
+  }, [running, reload]);
+
+  if (!info.data) return <Card title="分析資料來源">{info.error ? <ErrorBox>{info.error}</ErrorBox> : <Loading />}</Card>;
+  const { active, sources, finmind } = info.data;
+  const job = finmind.job;
+
+  const switchTo = async (key: string) => {
+    setErr(null);
+    try {
+      await put("/api/data/source", { source: key });
+      window.location.reload(); // every page reads the dataset; reload so all of them use the new source
+    } catch (e) { setErr(e instanceof ApiError ? e.message : String(e)); }
+  };
+  const startImport = async () => {
+    setErr(null);
+    try {
+      await post("/api/data/finmind/import", { codes: codes.split(/[\s,，、]+/).filter(Boolean) });
+      reload();
+    } catch (e) { setErr(e instanceof ApiError ? e.message : String(e)); }
+  };
+
+  return (
+    <Card title="分析資料來源" subtitle="一次只分析一種資料來源，模擬資料與真實資料不會混在同一個比較基準中。">
+      <div className="space-y-4 text-[13px]">
+        <div className="grid gap-2 sm:grid-cols-2">
+          {sources.map((s) => (
+            <div key={s.key} className={cn("flex items-center justify-between rounded-md border px-3 py-2.5", s.key === active ? "border-accent bg-accent-soft/40" : "border-line")}>
+              <div>
+                <div className="font-medium">{s.label}</div>
+                <div className="text-xs text-ink-3">{s.company_count} 家{s.latest_annual ? `・最新年度 FY${s.latest_annual}` : ""}</div>
+              </div>
+              {s.key === active ? <Badge tone="accent">使用中</Badge>
+                : <Button size="sm" disabled={s.company_count === 0 || running} onClick={() => switchTo(s.key)}>切換</Button>}
+            </div>
+          ))}
+        </div>
+
+        <div className="rounded-md border border-line p-3">
+          <div className="mb-1 font-medium">從 FinMind 匯入真實財報</div>
+          <p className="mb-2 text-xs text-ink-3">
+            {finmind.token_configured ? "已設定 FINMIND_TOKEN。" : "未設定 FINMIND_TOKEN：可匯入，但每小時請求額度較低（每家公司約 5 次請求）。"}
+            留空則匯入預設 {finmind.default_codes.length} 家（各產業至少 3 家）。金融業財報格式不同，暫不支援。已下載的資料會快取在本機，重新匯入不會重複消耗額度。
+          </p>
+          <div className="flex gap-2">
+            <Input value={codes} onChange={(e) => setCodes(e.target.value)} placeholder="股票代號，以空白或逗號分隔，例如 2330 2317 2454" className="flex-1" disabled={running} />
+            <Button variant="primary" onClick={startImport} disabled={running}>{running ? "匯入中…" : "開始匯入"}</Button>
+          </div>
+          {(running || job.progress.length > 0) && (
+            <div className="mt-2 max-h-40 overflow-auto rounded bg-page p-2 font-mono text-[11px] text-ink-2">
+              {job.progress.map((l, i) => <div key={i}>{l}</div>)}
+              {running && <div className="text-ink-3">下載中…</div>}
+            </div>
+          )}
+          {job.result && <p className={cn("mt-2 text-xs", job.result.status === "ok" ? "text-good-ink" : "text-warn-ink")}>{job.result.message}</p>}
+        </div>
+        {err && <ErrorBox>{err}</ErrorBox>}
+      </div>
+    </Card>
   );
 }

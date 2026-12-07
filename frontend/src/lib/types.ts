@@ -81,7 +81,7 @@ export interface ScreenResponse {
 export interface DatasetSummary {
   company_count: number; industries: string[]; annual_periods: string[]; quarterly_periods: string[];
   latest_annual: string; latest_quarter: string; latest_announce_date: string | null; is_simulated: boolean;
-  data_sources: string[];
+  source: string; source_label: string; data_sources: string[];
 }
 export interface Suggestion {
   kind: "threshold" | "trend" | "remove"; condition_id: string; description: string; from?: number; to?: number;

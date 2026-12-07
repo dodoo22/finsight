@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import dataset_dep, parse_definition, session_dep
+from app.data.sources import source_label
 from app.indicators.dataset import Dataset
 from app.models import AnalysisRun, Strategy
 from app.screening.ranking import screen
@@ -114,7 +115,7 @@ def run_strategy(sid: int, ds: Dataset = Depends(dataset_dep), session: Session 
                "condition_stats": res["condition_stats"], "validation": validation}
     run = AnalysisRun(strategy_id=s.id, strategy_name=s.name, strategy_version=s.version, definition=s.definition,
                       summary=summary, results=[_compact(r) for r in res["results"]],
-                      dataset_label=("模擬資料 " if ds.is_simulated else "") +
+                      dataset_label=("模擬資料 " if ds.is_simulated else f"{source_label(ds.source)} ") +
                       f"FY{ds.summary()['latest_annual']} / {ds.summary()['latest_quarter']}")
     session.add(run)
     session.commit()

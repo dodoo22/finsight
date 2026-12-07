@@ -24,10 +24,42 @@
 
 - 有完整歷史財報（含現金流量表），但沒有官方 API，只能以表單查詢；頻繁請求可能被封鎖。不建議作為自動化的主要來源。
 
-### FinMind — 依文件
+### FinMind — 已整合（真實資料）
 
-- `api.finmindtrade.com`；資料集 `TaiwanStockFinancialStatements`、`TaiwanStockBalanceSheet`、`TaiwanStockCashFlowsStatement`、股價、股利等，提供多年歷史資料。
-- 需要註冊取得 token；有每小時請求上限；連續 4xx 錯誤會暫時封鎖 IP。實際起始年度與欄位需以 token 實測後才能確定。使用條款請以官網為準。
+- `https://api.finmindtrade.com/api/v4/data`。不帶 token 也可呼叫（每小時額度較低）；設定 `FINMIND_TOKEN` 後以 `Authorization: Bearer` 送出。有每小時請求上限，連續 4xx 錯誤會暫時封鎖 IP。使用條款請以官網為準。
+- 2026-12-07 以 2330 實測確認：
+
+| 資料集 | 格式 | 確認事項 |
+|---|---|---|
+| `TaiwanStockFinancialStatements` | 長表（date, type, value, origin_name），單位元 | **單季**數值（2025-03-31 營收 8,393 億＝第一季營收） |
+| `TaiwanStockBalanceSheet` | 同上，另有 `*_per` 共同比列（忽略） | 時點數值 |
+| `TaiwanStockCashFlowsStatement` | 同上 | **年初至今累計**（營業現金流 6,256 → 11,226 → 15,495 → 22,750 億）；購置不動產廠房設備為負值 |
+| `TaiwanStockPrice` | 每日 OHLC | 取期末日（含）之前最後一個收盤價 |
+| `TaiwanStockDividend` | 每次分配一列 | `year` 為盈餘所屬期間（民國，「114年第1季」或「113年」） |
+| `TaiwanStockInfo` | 代號、名稱、產業、twse/tpex/emerging | 同一檔可有多個產業列（例如「半導體業」與「電子工業」），取較具體者 |
+
+- 與 TSMC 公開數字比對：FY2024 營收 2 兆 8,943 億、歸屬母公司淨利 1 兆 1,733 億、營業現金流 1 兆 8,262 億、FY2023 現金股利 13 元，皆一致。
+
+#### 欄位對應與轉換（`backend/app/data/finmind.py`）
+
+| 系統欄位 | FinMind type | 備註 |
+|---|---|---|
+| 營業收入、營業成本、營業毛利、營業利益、營業外收支、稅前淨利、所得稅 | Revenue、CostOfGoodsSold、GrossProfit、OperatingIncome、TotalNonoperatingIncomeAndExpense、PreTaxIncome、TAX | 元 → 千元 |
+| 稅後淨利 | EquityAttributableToOwnersOfParent（無則 IncomeAfterTaxes） | 歸屬母公司，與 EPS 同基礎 |
+| 股東權益 | EquityAttributableToOwnersOfParent（無則 Equity） | 歸屬母公司 |
+| 總資產、總負債、流動資產、流動負債、現金、存貨 | TotalAssets、Liabilities、CurrentAssets、CurrentLiabilities、CashAndCashEquivalents、Inventories | |
+| 應收帳款 | AccountsReceivableNet + 關係人 + NotesReceivableNet | 有列示者加總 |
+| 有息負債 | 短期借款、應付短期票券、應付公司債、長期借款、一年內到期長期負債 | 有列示者加總；**都未列示視為 0** |
+| 流通在外股數 | OrdinaryShare ÷ 面額 10 元 | 名稱帶「*」者（面額非 10 元，例如國巨*）改以 歸屬母公司淨利 ÷ EPS 估算 |
+| 營業／投資／籌資現金流 | CashFlowsFromOperatingActivities、CashProvidedByInvestingActivities、CashFlowsProvidedFromFinancingActivities | 累計 → 單季：本季累計 − 上季累計；缺上季則該季為缺值 |
+| 資本支出 | −PropertyAndPlantAndEquipment | 轉為正數 |
+| 利息費用 | 現金流量表 InterestExpense（加回項） | FinMind 損益表無單獨利息費用列 |
+| 期末收盤價 | TaiwanStockPrice | |
+| 每股現金股利（年度） | 盈餘所屬年度的 CashEarningsDistribution + CashStatutorySurplus 加總 | 有股利資料但當年無分配 → 0 |
+
+- 年度資料：損益項目＝四季加總（缺任一季 → 缺值）；EPS＝四季 EPS 加總（與公告年度 EPS 可能差 0.01 元）；現金流＝第四季累計值；資產負債＝第四季；尚未有第四季的年度不建立年度資料。
+- 匯入 2018 年起資料（FY2018 作為 FY2019 成長率的基期）。公告日 FinMind 未提供，留空。
+- **金融業暫不支援**（財報格式不同，沒有營業毛利等科目），匯入時自動略過並記錄原因。
 
 ### 政府資料開放平臺（data.gov.tw）— 依文件
 
@@ -37,9 +69,24 @@
 
 - 官方免費 OpenAPI **只有最新一季、沒有現金流量表**，無法支撐「近 5 年趨勢」「現金流持續為正」等核心需求。
 - 有歷史資料的來源（FinMind）需要 token 與額度管理，且欄位需實測確認。
-- 因此 **Phase 1 使用模擬資料**，先把規則引擎、評分、解釋與介面做完整；Phase 2 再實作真實資料匯入（見 [PLAN.md](../PLAN.md)）。
+- 因此 Phase 1 先以模擬資料完成規則引擎、評分、解釋與介面；之後已接上 **FinMind** 作為真實資料來源（見上）。
 
-## 模擬資料（目前使用中）
+## 切換資料來源
+
+- 系統一次只分析一種來源（`app_settings.dataset.source`）：模擬資料或 FinMind。兩者不會混在同一個產業中位數或排名裡。
+- 切換：系統設定 → 分析資料來源；或 API `PUT /api/data/source`。
+- 匯入：系統設定頁的「開始匯入」，或指令列：
+
+```bash
+cd backend
+uv run python -m app.data.finmind                       # 預設 36 家（各產業至少 3 家）
+uv run python -m app.data.finmind --codes 2330 2317     # 指定公司
+uv run python -m app.data.finmind --activate            # 匯入後切換為 FinMind
+```
+
+- 下載的原始回應快取在 `backend/data/finmind_cache/`（不提交到 Git），重新匯入不會重複消耗額度；加 `--refresh` 重新下載。每次匯入寫入 `data_sync_logs`。
+
+## 模擬資料
 
 - 產生器：`backend/app/data/mock_generator.py`，固定亂數種子（`MOCK_SEED`，預設 20251231），每次產生結果相同。
 - 63 家**虛構**企業，分屬 10 個產業；代號 `S0101`–`S1006`（以 S 開頭，不存在於證交所／櫃買中心）；名稱也是虛構的。
@@ -52,9 +99,9 @@
   - `S0903`：尚無 FY2025 年報
 - 資料庫中每筆資料都帶 `is_simulated = true`、`data_source = "simulated"`；前端所有頁面顯示「模擬資料」標記，解釋追溯中的資料來源寫為「模擬資料（非真實財務數據）」。
 
-## Phase 2 匯入時要處理的事項
+## 尚未處理
 
-- 季報累計數 → 單季數值（Q2 = 上半年 − Q1 …）。
-- 民國年 → 西元年；各產業別分表的欄位對應（金融業沒有「營業毛利」等）。
-- 現金流量表與歷史資料需由 FinMind 或其他有授權的來源補齊。
-- 匯入紀錄寫入 `data_sync_logs`；每筆 `financial_statements.data_source` 註明來源，畫面上的追溯資訊會自動顯示。
+- 金融業（銀行、保險、證券、金控）財報。
+- 實際公告日（用於避免「看到未來資料」的回測）。
+- 定期自動更新（目前為手動匯入）。
+- TWSE／TPEx OpenAPI 最新一季資料（可作為 FinMind 的交叉驗證）。

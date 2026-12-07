@@ -6,7 +6,7 @@ import { use, useEffect, useState } from "react";
 import { BarTrend, GroupedBars, PercentileRadar, TrendChart } from "@/components/charts";
 import { Badge, Button, Card, cn, Empty, ErrorBox, Loading, RiskBadge, Select, SimNotice, StatusBadge, Tabs, Td, Th } from "@/components/ui";
 import { del, post } from "@/lib/api";
-import { fmt } from "@/lib/format";
+import { fmt, sourceLabel } from "@/lib/format";
 import { useApi, useAsync } from "@/lib/hooks";
 import { logEvent, MAX_COMPARE, useCompare, useMeta } from "@/lib/providers";
 import type { CompanyResult, Explanation, RiskFlag, SeriesPoint, StrategySummary } from "@/lib/types";
@@ -42,7 +42,7 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
   const c = data.company;
   const s = freq === "annual" ? data.annual : data.quarterly;
   const m = (k: string) => s.metrics[k] ?? [];
-  const src = `${c.is_simulated ? "模擬資料（非真實財務數據）" : c.data_source}・${freq === "annual" ? `年度 ${data.annual.periods[0]}–${data.annual.periods.at(-1)}` : `季度 ${data.quarterly.periods[0]}–${data.quarterly.periods.at(-1)}（單季，比率年化／YoY）`}`;
+  const src = `${sourceLabel(c.data_source)}・${freq === "annual" ? `年度 ${data.annual.periods[0]}–${data.annual.periods.at(-1)}` : `季度 ${data.quarterly.periods[0]}–${data.quarterly.periods.at(-1)}（單季，比率年化／YoY）`}`;
 
   return (
     <div className="mx-auto max-w-[1400px] p-6">
@@ -168,8 +168,8 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
           <thead><tr><Th>期間</Th><Th>期末日</Th><Th>公告日</Th><Th>來源</Th></tr></thead>
           <tbody>
             {data.reports.map((r) => (
-              <tr key={r.period}><Td>FY{r.period}</Td><Td className="tabular">{r.period_end}</Td><Td className="tabular">{r.announce_date}</Td>
-                <Td>{r.is_simulated ? <Badge tone="warn">模擬資料</Badge> : r.data_source}</Td></tr>
+              <tr key={r.period}><Td>FY{r.period}</Td><Td className="tabular">{r.period_end}</Td><Td className="tabular">{r.announce_date ?? "—"}</Td>
+                <Td>{r.is_simulated ? <Badge tone="warn">模擬資料</Badge> : sourceLabel(r.data_source)}</Td></tr>
             ))}
           </tbody>
         </table>

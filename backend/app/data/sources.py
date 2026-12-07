@@ -1,15 +1,15 @@
 """Data source registry — what was verified about each candidate source (2026-12-07).
 
 Shown in the UI (系統設定 → 資料來源) and documented in docs/DATA_SOURCES.md.
-Status values: verified (endpoint checked), documented (from official docs / dataset pages, not
-called), not_integrated (not wired into the app yet).
+Status values: integrated (imported into the app), verified (endpoint checked), documented (from official docs /
+dataset pages, not called), not_integrated (not wired into the app yet).
 """
 
 DATA_SOURCES = [
     {
         "key": "simulated",
-        "name": "模擬資料集（目前使用中）",
-        "status": "active",
+        "name": "模擬資料集",
+        "status": "integrated",
         "coverage": "63 家虛構企業、10 個產業；年度 FY2019–FY2025、季度 2024Q1–2026Q3",
         "history": "可重現（固定亂數種子）",
         "license": "本專案自行產生，非真實財務數據",
@@ -47,12 +47,12 @@ DATA_SOURCES = [
     {
         "key": "finmind",
         "name": "FinMind（api.finmindtrade.com）",
-        "status": "documented",
+        "status": "integrated",
         "coverage": "TaiwanStockFinancialStatements、TaiwanStockBalanceSheet、TaiwanStockCashFlowsStatement、"
                     "股價、股利等歷史資料",
-        "history": "提供多年歷史資料（實際起始年度依資料集而定，需以 token 實測）",
+        "history": "已實測（2330）：損益表為單季數值、現金流量表為年初至今累計、單位元；匯入 2018 年起資料",
         "license": "需註冊取得 token；使用條款與商業用途限制請以官網為準",
-        "limits": "有每小時請求上限（官方以 user_info 端點查詢額度）；連續 4xx 會暫時封鎖 IP；Phase 2 預計作為歷史資料主要來源",
+        "limits": "有每小時請求上限（未設定 token 時較低）；連續 4xx 會暫時封鎖 IP；已整合：uv run python -m app.data.finmind",
     },
     {
         "key": "data_gov_tw",
@@ -64,3 +64,35 @@ DATA_SOURCES = [
         "limits": "多數資料集每 3 個月更新",
     },
 ]
+
+
+# ------------------------------------------------------------------ active dataset
+# The app analyses one source at a time, so simulated companies never mix into real-data benchmarks.
+SOURCE_LABELS = {
+    "simulated": "模擬資料（非真實財務數據）",
+    "finmind": "FinMind（真實財報資料）",
+}
+DEFAULT_SOURCE = "simulated"
+
+
+def source_label(key: str) -> str:
+    return SOURCE_LABELS.get(key, key)
+
+
+def get_active_source(session) -> str:
+    from app.models import AppSetting
+
+    row = session.get(AppSetting, "dataset")
+    src = (row.value or {}).get("source") if row else None
+    return src if src in SOURCE_LABELS else DEFAULT_SOURCE
+
+
+def set_active_source(session, source: str) -> str:
+    from app.indicators.dataset import invalidate_dataset
+    from app.research.logger import set_setting
+
+    if source not in SOURCE_LABELS:
+        raise ValueError(f"unknown data source {source}")
+    set_setting(session, "dataset", {"source": source})
+    invalidate_dataset()
+    return source

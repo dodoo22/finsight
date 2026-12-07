@@ -113,3 +113,32 @@ def test_research_logging_requires_consent(client):
     assert exp[0]["participant"] != "abcdefgh-1234"  # pseudonymised
     assert client.delete("/api/research/events").json()["deleted"] == 1
     client.put("/api/settings/research", json={"consent": False})
+
+
+def test_data_sources_are_isolated_and_switchable(client):
+    from datetime import date
+
+    from app.models import Company, FinancialStatement
+
+    # before any real data: switching is refused
+    assert client.put("/api/data/source", json={"source": "finmind"}).status_code == 409
+    with db.SessionLocal() as s:
+        s.add(Company(code="9901", name="真實測試", industry="半導體業", market="上市", is_simulated=False,
+                      data_source="finmind"))
+        s.add(FinancialStatement(company_code="9901", period_type="annual", fiscal_year=2025, fiscal_quarter=0,
+                                 period_end=date(2025, 12, 31), data_source="finmind", is_simulated=False,
+                                 revenue=100.0, net_income=10.0))
+        s.commit()
+    # still on simulated data: the real company is not mixed into the dataset
+    d = client.get("/api/meta/dataset").json()
+    assert d["source"] == "simulated" and d["company_count"] == 63
+    src = client.get("/api/data/sources").json()
+    assert {x["key"]: x["company_count"] for x in src["sources"]} == {"simulated": 63, "finmind": 1}
+
+    assert client.put("/api/data/source", json={"source": "finmind"}).status_code == 200
+    d = client.get("/api/meta/dataset").json()
+    assert d["source"] == "finmind" and d["is_simulated"] is False and d["company_count"] == 1
+    assert d["source_label"].startswith("FinMind")
+    assert client.put("/api/data/source", json={"source": "nope"}).status_code == 422
+    assert client.put("/api/data/source", json={"source": "simulated"}).status_code == 200
+    assert client.get("/api/meta/dataset").json()["company_count"] == 63

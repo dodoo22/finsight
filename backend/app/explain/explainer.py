@@ -7,6 +7,7 @@ be audited. Missing data is reported as "待確認", never as poor performance.
 
 from __future__ import annotations
 
+from app.data.sources import source_label
 from app.indicators.dataset import Dataset
 from app.indicators.registry import METRICS
 from app.rules.engine import BENCHMARK_LABEL, DIRECTION_LABEL, OP_LABEL, fmt_value
@@ -84,7 +85,7 @@ def explain_leaf(leaf: dict, metric_key: str | None = None, data_source: str = "
             "formula": m.formula if m else None,
             "left": left,
             "right": right,
-            "data_source": "模擬資料（非真實財務數據）" if data_source == "simulated" else data_source,
+            "data_source": source_label(data_source),
         },
     }
 

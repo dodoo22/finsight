@@ -11,11 +11,12 @@ import threading
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.data.sources import get_active_source, source_label
 from app.indicators.registry import METRICS, Ctx, MissingValue
-from app.models import RAW_FIELDS, Company, FinancialStatement
+from app.models import RAW_FIELDS, AppSetting, Company, DataSyncLog, FinancialStatement
 
 FREQUENCIES = ("annual", "quarterly")
 
@@ -58,7 +59,8 @@ def period_label(year: int, quarter: int) -> str:
 
 class Dataset:
     def __init__(self, companies: dict[str, CompanyData], periods: dict[str, list[str]],
-                 period_meta: dict[str, list[dict]]):
+                 period_meta: dict[str, list[dict]], source: str = "simulated"):
+        self.source = source
         self.companies = companies
         self.periods = periods  # freq -> ordered labels (ascending)
         self.period_meta = period_meta
@@ -110,6 +112,8 @@ class Dataset:
             "latest_quarter": qtr[-1] if qtr else None,
             "latest_announce_date": latest_announce.isoformat() if isinstance(latest_announce, date) else None,
             "is_simulated": self.is_simulated,
+            "source": self.source,
+            "source_label": source_label(self.source),
             "data_sources": sorted({c.data_source for c in self.companies.values()}),
         }
 
@@ -136,9 +140,12 @@ def compute_metrics(rows: list[dict], frequency: str) -> dict[str, list[MetricPo
     return out
 
 
-def build_dataset(session: Session) -> Dataset:
-    companies = session.scalars(select(Company)).all()
-    stmts = session.scalars(select(FinancialStatement)).all()
+def build_dataset(session: Session, source: str | None = None) -> Dataset:
+    """Load one data source (default: the active one) — sources are never mixed in one analysis."""
+    source = source or get_active_source(session)
+    companies = session.scalars(select(Company).where(Company.data_source == source)).all()
+    stmts = session.scalars(select(FinancialStatement).join(Company)
+                            .where(Company.data_source == source)).all()
 
     labels: dict[str, set[tuple[int, int]]] = {f: set() for f in FREQUENCIES}
     for s in stmts:
@@ -183,26 +190,42 @@ def build_dataset(session: Session) -> Dataset:
         cd.metrics = {f: compute_metrics(rows[f], f) for f in FREQUENCIES}
         out[c.code] = cd
 
-    return Dataset(out, periods, {f: list(period_meta[f].values()) for f in FREQUENCIES})
+    return Dataset(out, periods, {f: list(period_meta[f].values()) for f in FREQUENCIES}, source)
 
 
 # ---------------------------------------------------------------------- process-wide cache
 _lock = threading.Lock()
 _dataset: Dataset | None = None
+_token: tuple | None = None
+
+
+def _version_token(session: Session) -> tuple:
+    """Cheap fingerprint of what the dataset depends on: the active source and the latest data import.
+
+    Lets the API pick up imports run from the command line (a separate process) without a restart.
+    """
+    row = session.get(AppSetting, "dataset")
+    last_sync = session.scalar(select(func.max(DataSyncLog.id)))
+    return (dict(row.value) if row else {}).get("source"), last_sync
 
 
 def get_dataset(session: Session | None = None) -> Dataset:
-    global _dataset
-    with _lock:
-        if _dataset is None:
-            if session is None:
-                from app.db import SessionLocal
+    from app.db import SessionLocal
 
-                with SessionLocal() as s:
-                    _dataset = build_dataset(s)
-            else:
-                _dataset = build_dataset(session)
-        return _dataset
+    with _lock:
+        if session is None:
+            with SessionLocal() as s:
+                return _get(s)
+        return _get(session)
+
+
+def _get(session: Session) -> Dataset:
+    global _dataset, _token
+    token = _version_token(session)
+    if _dataset is None or token != _token:
+        _dataset = build_dataset(session)
+        _token = token
+    return _dataset
 
 
 def invalidate_dataset() -> None:

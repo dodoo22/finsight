@@ -41,3 +41,9 @@ export const UNIT_LABEL: Record<string, string> = { percent: "%", times: "倍", 
 export const CLASS_LABEL: Record<string, string> = {
   full: "完全符合", partial: "部分符合", insufficient: "資料不足", fail: "不符合",
 };
+
+export const SOURCE_LABEL: Record<string, string> = {
+  simulated: "模擬資料（非真實財務數據）",
+  finmind: "FinMind（真實財報資料）",
+};
+export const sourceLabel = (key: string) => SOURCE_LABEL[key] ?? key;

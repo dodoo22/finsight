@@ -54,7 +54,7 @@ export function Sidebar() {
             <div className="flex items-center justify-between">
               <span>資料</span>
               <span className={cn("font-medium", dataset.is_simulated ? "text-warn-ink" : "text-ink-2")}>
-                {dataset.is_simulated ? "模擬資料" : "真實資料"}
+                {dataset.is_simulated ? "模擬資料" : dataset.source === "finmind" ? "FinMind 真實資料" : "真實資料"}
               </span>
             </div>
             <div className="flex items-center justify-between"><span>最新年度</span><span className="text-ink-2">FY{dataset.latest_annual}</span></div>
