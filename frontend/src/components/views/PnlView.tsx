@@ -18,8 +18,11 @@ interface Trade {
   include_fees: boolean; include_dividends: boolean; error: string | null;
   buy?: Fill; sell?: { date: string; price: number; shares: number; value: number; fee: number; tax: number; proceeds: number };
   dividends_cash?: number; pnl?: number; return_pct?: number; holding_days?: number; last_price_date?: string;
+  if_sold?: IfSold | null;
   source: { run_id: number | null; strategy_name: string; classification: string | null; score: number | null } | null;
 }
+/** Open position: the net result if it were sold now (after selling fee and tax). */
+interface IfSold { pnl: number; return_pct: number; fee: number; tax: number }
 interface Totals {
   count: number; open_count: number; closed_count: number; cost: number; open_cost: number; open_value: number;
   unrealized_pnl: number; realized_pnl: number; pnl: number; return_pct: number | null; as_of: string | null;
@@ -27,6 +30,7 @@ interface Totals {
 interface Portfolio { trades: Trade[]; totals: Totals; data_source: string }
 interface Pnl {
   trade: { id: number; status: "open" | "closed"; note: string };
+  if_sold: IfSold | null;
   company: { code: string; name: string };
   data_source: string;
   buy: { date: string; price: number; shares: number; value: number; fee: number; cost: number };
@@ -210,7 +214,7 @@ function SellForm({ trade, onDone, onCancel }: { trade: Trade; onDone: () => voi
     <div className="flex flex-wrap items-center gap-2 py-1 text-[13.5px]">
       <span className="text-ink-2">
         以最新收盤價{trade.sell ? `（${trade.sell.date}・${price(trade.sell.price)} 元）` : ""}賣出 {trade.name} 全部 {trade.sell?.shares.toLocaleString("zh-TW") ?? trade.shares} 股
-        {trade.pnl !== undefined && <>，預估損益 <Signed v={trade.pnl}>{signed(trade.pnl)}</Signed> 元</>}
+        {trade.if_sold && <>；扣賣出手續費 {nt(trade.if_sold.fee)} 元與證交稅 {nt(trade.if_sold.tax)} 元後，損益 <Signed v={trade.if_sold.pnl}>{signed(trade.if_sold.pnl)}</Signed> 元</>}
       </span>
       <div className="ml-auto flex gap-1.5">
         <Button size="sm" variant="ghost" onClick={onCancel}>取消</Button>
@@ -321,17 +325,28 @@ function TradeDetail({ id, version }: { id: number; version: number }) {
       </Card>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card title="損益明細" subtitle={open ? "金額單位：元；若以最新收盤價賣出" : "金額單位：元"} bodyClassName="text-[14px]">
+        <Card title="損益明細" subtitle="金額單位：元" bodyClassName="text-[14px]">
           <Row label="買進" sub={`${r.buy.date}・${price(r.buy.price)} 元 × ${r.buy.shares.toLocaleString("zh-TW")} 股`} value={nt(r.buy.value)} />
           {fees && <Row label="買進手續費" value={nt(r.buy.fee)} />}
           <Row label="投入成本" value={nt(r.buy.cost)} strong />
-          <Row label={open ? "目前市值" : "賣出"} sub={`${r.sell.date}・${price(r.sell.price)} 元 × ${r.sell.shares.toLocaleString("zh-TW")} 股`} value={nt(r.sell.value)} />
-          {fees && <Row label={open ? "預估賣出手續費" : "賣出手續費"} value={signed(-r.sell.fee)} />}
-          {fees && <Row label={open ? "預估證券交易稅" : "證券交易稅"} value={signed(-r.sell.tax)} />}
-          <Row label={open ? "預估賣出淨額" : "賣出淨額"} value={nt(r.sell.proceeds)} strong />
-          <Row label="價差損益" value={signed(r.price_pnl)} />
-          <Row label="現金股利" sub={`${r.dividends.events.filter((e) => e.type === "cash").length} 次`} value={signed(r.dividends.cash)} />
-          <Row label={open ? "未實現損益" : "已實現損益"} value={`${signed(r.pnl)}（${pct(r.return_pct)}）`} strong />
+          {open ? (<>
+            <Row label="目前市值" sub={`${r.sell.date} 收盤・${price(r.sell.price)} 元 × ${r.sell.shares.toLocaleString("zh-TW")} 股`} value={nt(r.sell.value)} />
+            <Row label="已領現金股利" sub={`${r.dividends.events.filter((e) => e.type === "cash").length} 次`} value={signed(r.dividends.cash)} />
+            <Row label="未實現損益" value={`${signed(r.pnl)}（${pct(r.return_pct)}）`} strong />
+            {r.if_sold && fees && (
+              <p className="mt-2 text-[12.5px] text-ink-3">
+                還沒賣出，所以未扣賣出成本。若現在賣出：手續費 −{nt(r.if_sold.fee)}、證交稅 −{nt(r.if_sold.tax)}，淨損益 {signed(r.if_sold.pnl)}（{pct(r.if_sold.return_pct)}）。
+              </p>
+            )}
+          </>) : (<>
+            <Row label="賣出" sub={`${r.sell.date}・${price(r.sell.price)} 元 × ${r.sell.shares.toLocaleString("zh-TW")} 股`} value={nt(r.sell.value)} />
+            {fees && <Row label="賣出手續費" value={signed(-r.sell.fee)} />}
+            {fees && <Row label="證券交易稅" value={signed(-r.sell.tax)} />}
+            <Row label="賣出淨額" value={nt(r.sell.proceeds)} strong />
+            <Row label="價差損益" value={signed(r.price_pnl)} />
+            <Row label="現金股利" sub={`${r.dividends.events.filter((e) => e.type === "cash").length} 次`} value={signed(r.dividends.cash)} />
+            <Row label="已實現損益" value={`${signed(r.pnl)}（${pct(r.return_pct)}）`} strong />
+          </>)}
         </Card>
 
         <Card title="持有期間表現" bodyClassName="text-[14px]">
@@ -389,7 +404,7 @@ export function PnlView() {
           ) : (<>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <Stat tone="sky" i={0} label="總損益" icon={tt!.pnl >= 0 ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
-                value={<span className="tabular">{signed(tt!.pnl)}</span>} sub="元，已實現＋未實現，含股利與交易成本" />
+                value={<span className="tabular">{signed(tt!.pnl)}</span>} sub="元，已實現＋未實現（含股利；未賣出的部位尚未扣賣出成本）" />
               <Stat i={1} label="總報酬率" value={tt!.return_pct === null ? "—" : <Signed v={tt!.return_pct}>{pct(tt!.return_pct)}</Signed>}
                 sub={`總投入成本 ${nt(tt!.cost)} 元`} />
               <Stat i={2} label="持有中市值" value={<span className="tabular">{nt(tt!.open_value)}</span>}
@@ -398,7 +413,7 @@ export function PnlView() {
                 sub={`已賣出 ${tt!.closed_count} 筆`} />
             </div>
 
-            <Card title={`持有中（${openT.length}）`} subtitle="未實現損益 = 若以最新收盤價賣出（已扣預估賣出手續費與證交稅）＋已領股利 − 買進成本">
+            <Card title={`持有中（${openT.length}）`} subtitle="未實現損益 = 最新收盤市值 ＋ 已領股利 − 買進成本（含買進手續費）；賣出手續費與證交稅在模擬賣出時才扣">
               {openT.length === 0 ? <Empty>目前沒有持有中的部位。</Empty> :
                 <TradeTable trades={openT} selected={selected} onSelect={setPicked} reload={reload} />}
             </Card>

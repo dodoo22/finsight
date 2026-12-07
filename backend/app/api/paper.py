@@ -40,6 +40,17 @@ def _run(t: PaperTrade) -> dict:
                     include_dividends=t.include_dividends, allow_same_day=True)
 
 
+def _value(r: dict, open_: bool) -> dict:
+    """P&L as shown. Open: unrealized = market value + cash dividends - buy cost (selling costs are not deducted
+    until the position is actually sold; `if_sold` gives the net after them). Closed: realized, net of all costs."""
+    if not open_:
+        return {"pnl": r["pnl"], "return_pct": r["return_pct"], "if_sold": None}
+    cost = r["buy"]["cost"]
+    pnl = r["sell"]["value"] + r["dividends"]["cash"] - cost
+    return {"pnl": round(pnl), "return_pct": round(pnl / cost * 100, 2),
+            "if_sold": {"pnl": r["pnl"], "return_pct": r["return_pct"], "fee": r["sell"]["fee"], "tax": r["sell"]["tax"]}}
+
+
 def _row(t: PaperTrade) -> dict:
     base = {"id": t.id, "code": t.code, "name": t.name, "status": "closed" if t.sell_date else "open",
             "shares": t.shares, "include_fees": t.include_fees, "include_dividends": t.include_dividends,
@@ -52,7 +63,7 @@ def _row(t: PaperTrade) -> dict:
     except PnlError as e:
         return {**base, "error": str(e)}
     return {**base, "error": None, "buy": r["buy"], "sell": r["sell"], "dividends_cash": r["dividends"]["cash"],
-            "pnl": r["pnl"], "return_pct": r["return_pct"], "holding_days": r["holding_days"],
+            **_value(r, t.sell_date is None), "holding_days": r["holding_days"],
             "last_price_date": r["price_range"]["last"]}
 
 
@@ -137,7 +148,8 @@ def trade_detail(trade_id: int, ds: Dataset = Depends(dataset_dep), session: Ses
     except PnlError as e:
         raise HTTPException(422, str(e))
     return {"trade": {"id": t.id, "status": "closed" if t.sell_date else "open", "note": t.note},
-            "company": {"code": t.code, "name": t.name}, "data_source": DATA_SOURCE, "is_simulated": False, **r}
+            "company": {"code": t.code, "name": t.name}, "data_source": DATA_SOURCE, "is_simulated": False,
+            **r, **_value(r, t.sell_date is None)}
 
 
 @router.post("/trades/{trade_id}/sell")

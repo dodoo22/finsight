@@ -184,6 +184,12 @@ def test_paper_trading_buy_now_check_later(client, monkeypatch):
         b = client.post("/api/paper/trades", json={**body, "shares": 50, "amount": None}).json()["trade"]
         assert a["status"] == "open" and a["pnl"] == 0 and a["holding_days"] == 0  # just bought, no fees here
         assert a["source"] is None
+        fee_body = {**body, "include_fees": True, "amount": None, "shares": 1000}
+        f = client.post("/api/paper/trades", json=fee_body).json()["trade"]
+        # bought just now: only the buy fee actually paid; selling costs wait for a sale
+        assert f["pnl"] == -f["buy"]["fee"] == -142
+        assert f["if_sold"]["pnl"] == -(142 + 142 + 300) and f["if_sold"]["tax"] == 300
+        assert client.delete(f"/api/paper/trades/{f['id']}").status_code == 204
 
         sid = client.get("/api/strategies").json()["strategies"][0]["id"]
         run = client.post(f"/api/strategies/{sid}/run").json()  # a run on the (patched) FinMind dataset
