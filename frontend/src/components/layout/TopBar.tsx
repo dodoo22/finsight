@@ -28,7 +28,7 @@ function Logo() {
 }
 
 /** Page tabs: the dark pill slides between pages (shared layout animation). */
-function NavPills() {
+function NavPills({ id }: { id: string }) {
   const pathname = usePathname();
   const { codes } = useCompare();
   return (
@@ -40,7 +40,7 @@ function NavPills() {
             <Link key={href} href={href} aria-current={on ? "page" : undefined}
               className={cn("relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-[13.5px] font-semibold transition-colors",
                 on ? "text-on-pill" : "text-ink-2 hover:bg-well hover:text-ink")}>
-              {on && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-pill" transition={{ duration: 0.55, ease: EXPO }} />}
+              {on && <motion.span layoutId={`nav-pill-${id}`} className="absolute inset-0 rounded-full bg-pill" transition={{ duration: 0.55, ease: EXPO }} />}
               <span className="relative z-[1]">{label}</span>
               {href === "/compare" && codes.length > 0 && (
                 <span className={cn("relative z-[1] min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-4",
@@ -94,13 +94,13 @@ export function TopBar() {
           <span className="grid h-10 w-10 place-items-center rounded-full bg-pill text-on-pill"><Logo /></span>
           <span className="hidden text-[15px] font-bold tracking-[-0.01em] sm:inline">FinSight</span>
         </Link>
-        <div className="hidden min-w-0 flex-1 justify-center lg:flex"><NavPills /></div>
+        <div className="hidden min-w-0 flex-1 justify-center lg:flex"><NavPills id="wide" /></div>
         <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
           <DataChips />
           <ThemeToggle />
         </div>
       </div>
-      <div className="mt-3 lg:hidden"><NavPills /></div>
+      <div className="mt-3 lg:hidden"><NavPills id="narrow" /></div>
     </header>
   );
 }

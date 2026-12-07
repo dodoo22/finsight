@@ -7,38 +7,38 @@
 @theme {
   --font-sans: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
 
-  /* surfaces — default palette「暖陽」: white page, apricot / butter glow, navy ink */
+  /* surfaces — default palette「黑白暖光」: black / grey / white, a faint apricot-butter glow behind */
   --color-page: #ffffff;
   --color-surface: #ffffff;       /* solid float: menus, inputs, sticky headers */
-  --color-glass: rgb(255 255 255 / 0.7);
-  --color-glass-2: rgb(255 255 255 / 0.85);
-  --color-glass-3: rgb(255 255 255 / 0.93);
-  --color-rim: rgb(255 255 255 / 0.88);
-  --color-well: rgb(60 40 15 / 0.055);
-  --color-line: rgb(60 40 15 / 0.09);
-  --color-line-strong: rgb(60 40 15 / 0.17);
-  --color-mesh-a: #fcf1e3;
-  --color-mesh-b: #fefaf1;
-  --color-mesh-c: #fbf0e8;
+  --color-glass: rgb(255 255 255 / 0.9);
+  --color-glass-2: rgb(255 255 255 / 0.95);
+  --color-glass-3: rgb(255 255 255 / 0.97);
+  --color-rim: rgb(255 255 255 / 0.92);
+  --color-well: rgb(17 17 17 / 0.05);
+  --color-line: rgb(17 17 17 / 0.09);
+  --color-line-strong: rgb(17 17 17 / 0.17);
+  --color-mesh-a: #fbe6cc;
+  --color-mesh-b: #fdf1d6;
+  --color-mesh-c: #f9e1cf;
 
   /* ink */
-  --color-ink: #1c2340;
-  --color-ink-2: #4f5163;
-  --color-ink-3: #67656f;
+  --color-ink: #121212;
+  --color-ink-2: #4f4f4c;
+  --color-ink-3: #636360;
 
   /* brand */
-  --color-accent: #94582a;
-  --color-accent-ink: #7a4620;
-  --color-accent-soft: #f4e9dc;
-  --color-pill: #1c2340;
-  --color-on-pill: #fdfbf6;
+  --color-accent: #121212;
+  --color-accent-ink: #121212;
+  --color-accent-soft: #ececea;
+  --color-pill: #121212;
+  --color-on-pill: #f6f6f4;
 
   /* KPI tiles */
-  --color-tile-sky: #efdcc4;
-  --color-tile-mint: #f3e8cc;
-  --color-tile-lemon: #f6f0e5;
-  --color-tile-coral: #ecd6c8;
-  --color-tile-ink: #1c2340;
+  --color-tile-sky: #121212;
+  --color-tile-mint: #f3f3f1;
+  --color-tile-lemon: #e7e7e4;
+  --color-tile-coral: #d9d9d5;
+  --color-tile-ink: #121212;
 
   /* status (fixed; icon + label always accompany) */
   --color-good: #0aac23;
@@ -63,8 +63,8 @@
   --color-chart-tick: #5f6d78;
 
   --radius-pane: 22px;
-  --shadow-pane: inset 0 0 0 1px rgb(60 40 15 / 0.07), 0 1px 2px rgb(60 40 15 / 0.04), 0 24px 48px -32px rgb(120 80 30 / 0.2);
-  --shadow-pop: 0 24px 60px -18px rgb(60 40 20 / 0.3), 0 2px 6px rgb(60 40 20 / 0.08);
+  --shadow-pane: inset 0 0 0 1px rgb(17 17 17 / 0.07), 0 1px 2px rgb(17 17 17 / 0.04), 0 24px 48px -32px rgb(17 17 17 / 0.18);
+  --shadow-pop: 0 24px 60px -18px rgb(17 17 17 / 0.28), 0 2px 6px rgb(17 17 17 / 0.08);
 }
 
 /* ---------------------------------------------------------------- palettes (light) */
@@ -106,14 +106,14 @@ html[data-palette="sage"] {
 /* ---------------------------------------------------------------- dark */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --color-page: #13100c; --color-surface: #241e17;
-  --color-glass: rgb(255 255 255 / 0.05); --color-glass-2: rgb(255 255 255 / 0.085); --color-glass-3: #29221a;
+  --color-page: #0b0b0b; --color-surface: #1a1a1a;
+  --color-glass: rgb(255 255 255 / 0.05); --color-glass-2: rgb(255 255 255 / 0.085); --color-glass-3: #202020;
   --color-rim: rgb(255 255 255 / 0.075); --color-well: rgb(255 255 255 / 0.065);
   --color-line: rgb(255 255 255 / 0.085); --color-line-strong: rgb(255 255 255 / 0.16);
-  --color-mesh-a: rgb(200 140 80 / 0.16); --color-mesh-b: rgb(210 180 110 / 0.09); --color-mesh-c: rgb(190 120 90 / 0.1);
-  --color-ink: #f3eee6; --color-ink-2: #bdb3a6; --color-ink-3: #a0968a;
-  --color-accent: #d9ad84; --color-accent-ink: #ecc9a6; --color-accent-soft: rgb(217 173 132 / 0.13);
-  --color-pill: #f3eee6; --color-on-pill: #1a1610;
+  --color-mesh-a: rgb(210 140 70 / 0.13); --color-mesh-b: rgb(220 180 100 / 0.07); --color-mesh-c: rgb(200 120 80 / 0.08);
+  --color-ink: #ededeb; --color-ink-2: #a9a9a5; --color-ink-3: #8e8e8a;
+  --color-accent: #ededeb; --color-accent-ink: #ffffff; --color-accent-soft: rgb(255 255 255 / 0.1);
+  --color-pill: #ededeb; --color-on-pill: #111111;
   --color-good-ink: #6fd3b0; --color-good-soft: rgb(111 211 176 / 0.13);
   --color-warn-ink: #e8bd62; --color-warn-soft: rgb(232 189 98 / 0.13);
   --color-bad-ink: #f2937c; --color-bad-soft: rgb(242 147 124 / 0.13);
@@ -148,10 +148,11 @@ html[data-theme="dark"][data-palette="sage"] {
   --color-accent: #8fd1ad; --color-accent-ink: #b9e3c8; --color-accent-soft: rgb(143 209 173 / 0.15);
 }
 html[data-theme="dark"]:not([data-palette="mono"], [data-palette="pastel"], [data-palette="ocean"], [data-palette="sage"]) {
-  --color-tile-sky: #d9c3a6; --color-tile-mint: #dccfb0; --color-tile-lemon: #e4ddd0; --color-tile-coral: #d4baa9;
+  --color-glass: rgb(24 24 24 / 0.9);
+  --color-tile-sky: #f0f0ee; --color-tile-mint: #d6d6d2; --color-tile-lemon: #c2c2bd; --color-tile-coral: #ababa6;
 }
 /* the inverted mono sky tile carries light ink */
-html[data-palette="mono"]:not([data-theme="dark"]) .tile-sky { --color-tile-ink: #f6f6f4; }
+html:is([data-palette="mono"], [data-palette="warm"]):not([data-theme="dark"]) .tile-sky { --color-tile-ink: #f6f6f4; }
 
 /* ---------------------------------------------------------------- base */
 html, body { height: 100%; }
@@ -189,7 +190,7 @@ select option { background: var(--color-surface); color: var(--color-ink); }
   .tile-lemon { background: var(--color-tile-lemon); }
   .tile-coral { background: var(--color-tile-coral); }
   .tile .tile-sub { color: color-mix(in srgb, var(--color-tile-ink) 72%, transparent); }
-  html[data-theme="dark"] .tile { --color-tile-ink: #1c2340; }
+  html[data-theme="dark"] .tile { --color-tile-ink: #14202a; }
   html[data-theme="dark"] .tile-sky { background: color-mix(in srgb, var(--color-tile-sky) 88%, #000); }
 
   /* soft mesh background */
@@ -199,12 +200,10 @@ select option { background: var(--color-surface); color: var(--color-ink); }
   .mesh i:nth-child(2) { width: 70vmax; height: 70vmax; right: -24vmax; bottom: -30vmax; background: radial-gradient(closest-side, var(--color-mesh-b), transparent); animation: drift-b 32s ease-in-out infinite alternate; }
   .mesh i:nth-child(3) { width: 46vmax; height: 46vmax; right: 8vmax; top: -16vmax; background: radial-gradient(closest-side, var(--color-mesh-c), transparent); animation: drift-c 22s ease-in-out infinite alternate; }
 
-  .mesh::after {
-    content: ""; position: absolute; inset: auto 0 0 0; height: 55vh;
-    background-image: linear-gradient(var(--color-line) 1px, transparent 1px), linear-gradient(90deg, var(--color-line) 1px, transparent 1px);
-    background-size: 56px 56px;
-    mask-image: linear-gradient(to top, rgb(0 0 0 / 0.55), transparent);
-    -webkit-mask-image: linear-gradient(to top, rgb(0 0 0 / 0.55), transparent);
+  /* the sonar dot field fades out toward the top bar and the edges */
+  .sonar {
+    mask-image: radial-gradient(ellipse 85% 75% at 50% 60%, #000 30%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 60%, #000 30%, transparent 100%);
   }
 
   .noscroll { scrollbar-width: none; }
