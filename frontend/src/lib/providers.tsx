@@ -67,7 +67,7 @@ export function logEvent(event_type: string, payload: Record<string, unknown> = 
 export type Theme = "light" | "dark";
 export type Palette = "warm" | "pastel" | "mono" | "ocean" | "sage";
 export const PALETTES: { id: Palette; label: string; swatch: [string, string, string] }[] = [
-  { id: "warm", label: "黑白暖光", swatch: ["#121212", "#e7e7e4", "#fbe3c4"] },
+  { id: "warm", label: "極簡白", swatch: ["#121212", "#e7e7e4", "#ffffff"] },
   { id: "pastel", label: "粉彩", swatch: ["#a9d2f1", "#a7e1ca", "#f6b4a3"] },
   { id: "mono", label: "黑白", swatch: ["#121212", "#e2e2de", "#ffffff"] },
   { id: "ocean", label: "海洋", swatch: ["#9fcbef", "#9fdce0", "#173f5f"] },

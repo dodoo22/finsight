@@ -145,6 +145,6 @@ CLAUDE.md           專案規範（給開發者與 AI 協作工具）
 
 ## 技術選擇的說明
 
-- **UI 元件**：自建的 Tailwind 元件（`frontend/src/components/ui`），視覺採 Corbel 風格（毛玻璃卡片、膠囊導覽、`motion` 動畫），支援淺色／深色與五種配色（預設「黑白暖光」：黑灰白為主，底色隱約透出橘黃光暈；系統設定 → 外觀）。未使用 shadcn CLI：專案沒有 `components.json`，元件直接放在 `src/components/ui`。
+- **UI 元件**：自建的 Tailwind 元件（`frontend/src/components/ui`），視覺採 Corbel 風格（毛玻璃卡片、膠囊導覽、`motion` 動畫），支援淺色／深色與五種配色（預設「極簡白」：黑灰白，白底；系統設定 → 外觀）。未使用 shadcn CLI：專案沒有 `components.json`，元件直接放在 `src/components/ui`。
 - **資料處理**：資料量小（63 家 × 數十期），以 NumPy 與純 Python 計算即可，未引入 Pandas/Polars。
 - **資料庫**：SQLite；透過 SQLAlchemy，設定 `DATABASE_URL` 即可改用 PostgreSQL。

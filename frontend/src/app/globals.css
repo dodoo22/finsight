@@ -7,7 +7,7 @@
 @theme {
   --font-sans: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
 
-  /* surfaces — default palette「黑白暖光」: black / grey / white, a faint apricot-butter glow behind */
+  /* surfaces — default palette「極簡白」: black / grey / white on a white page, neutral grey glow */
   --color-page: #ffffff;
   --color-surface: #ffffff;       /* solid float: menus, inputs, sticky headers */
   --color-glass: rgb(255 255 255 / 0.9);
@@ -17,9 +17,9 @@
   --color-well: rgb(17 17 17 / 0.05);
   --color-line: rgb(17 17 17 / 0.09);
   --color-line-strong: rgb(17 17 17 / 0.17);
-  --color-mesh-a: #fbe6cc;
-  --color-mesh-b: #fdf1d6;
-  --color-mesh-c: #f9e1cf;
+  --color-mesh-a: #ededeb;
+  --color-mesh-b: #f6f6f4;
+  --color-mesh-c: #f0f0ee;
 
   /* ink */
   --color-ink: #121212;
@@ -110,7 +110,7 @@ html[data-theme="dark"] {
   --color-glass: rgb(255 255 255 / 0.05); --color-glass-2: rgb(255 255 255 / 0.085); --color-glass-3: #202020;
   --color-rim: rgb(255 255 255 / 0.075); --color-well: rgb(255 255 255 / 0.065);
   --color-line: rgb(255 255 255 / 0.085); --color-line-strong: rgb(255 255 255 / 0.16);
-  --color-mesh-a: rgb(210 140 70 / 0.13); --color-mesh-b: rgb(220 180 100 / 0.07); --color-mesh-c: rgb(200 120 80 / 0.08);
+  --color-mesh-a: rgb(255 255 255 / 0.05); --color-mesh-b: rgb(255 255 255 / 0.025); --color-mesh-c: rgb(255 255 255 / 0.035);
   --color-ink: #ededeb; --color-ink-2: #a9a9a5; --color-ink-3: #8e8e8a;
   --color-accent: #ededeb; --color-accent-ink: #ffffff; --color-accent-soft: rgb(255 255 255 / 0.1);
   --color-pill: #ededeb; --color-on-pill: #111111;
