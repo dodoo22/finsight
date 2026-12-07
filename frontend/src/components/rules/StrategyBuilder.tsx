@@ -88,13 +88,13 @@ export function StrategyBuilder({ initial }: { initial?: StrategySummary }) {
   const issues = preview?.validation ? [...preview.validation.errors, ...preview.validation.warnings] : [];
 
   return (
-    <div className="grid h-[calc(100vh-0px)] grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-1 xl:h-screen xl:grid-cols-[340px_minmax(0,1fr)_340px]">
       <AiPanel onAddNodes={(nodes, root) => {
         setDef((d) => ({ ...d, root: { ...d.root, logic: d.root.children.length ? d.root.logic : root ?? d.root.logic, children: [...d.root.children, ...nodes.map(reId)] } }));
       }} onSuggestName={(n) => { if (!name) setName(n); }} />
 
       {/* ------------------------------------------------ middle: structured editor */}
-      <div className="min-w-0 overflow-y-auto border-x border-line bg-page px-5 py-4">
+      <div className="min-w-0 border-line bg-page px-5 py-4 xl:overflow-y-auto xl:border-x">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="策略名稱" className="h-9 w-64 text-[15px] font-semibold" />
           {version && <Badge tone="outline">第 {version} 版</Badge>}
@@ -127,7 +127,7 @@ export function StrategyBuilder({ initial }: { initial?: StrategySummary }) {
       </div>
 
       {/* ------------------------------------------------ right: live results & impact */}
-      <div className="overflow-y-auto bg-surface px-4 py-4">
+      <div className="bg-surface px-4 py-4 xl:overflow-y-auto">
         <ResultsPanel preview={preview} loading={previewLoading} isSim={!!dataset?.is_simulated} />
         <ImpactPanel diag={diag} onApply={(s) => {
           setDef((d) => applyPatch(d, s));
@@ -276,7 +276,7 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
   const markApplied = (i: number, key: string) => setMsgs((ms) => ms.map((m, k) => (k === i ? { ...m, applied: new Set([...(m.applied ?? []), key]) } : m)));
 
   return (
-    <div className="flex min-h-0 flex-col bg-surface">
+    <div className="flex min-h-0 flex-col border-b border-line bg-surface xl:border-b-0">
       <div className="border-b border-line px-4 py-3">
         <div className="flex items-center gap-2 text-[13px] font-semibold"><Sparkles className="h-4 w-4 text-accent" />以自然語言描述準則</div>
         <p className="mt-1 text-[11px] text-ink-3">
@@ -285,7 +285,7 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
             : "示範模式：未設定 Claude API Key，使用關鍵字規則解析（非 AI），僅支援常見句型。"}
         </p>
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+      <div className="max-h-[60vh] min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 xl:max-h-none">
         {msgs.length === 0 && (
           <div className="space-y-1.5 text-xs text-ink-3">
             <p>範例：</p>
