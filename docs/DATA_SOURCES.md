@@ -99,7 +99,7 @@ uv run python -m app.data.finmind --activate            # 匯入後切換為 Fin
   - `S0903`：尚無 FY2025 年報
 - 資料庫中每筆資料都帶 `is_simulated = true`、`data_source = "simulated"`；前端所有頁面顯示「模擬資料」標記，解釋追溯中的資料來源寫為「模擬資料（非真實財務數據）」。
 
-## 損益試算使用的資料
+## 模擬交易使用的資料
 
 `GET /api/companies/{code}/pnl` 讀取匯入時快取的 `TaiwanStockPrice`（每日收盤價）與 `TaiwanStockDividend`（除權息日、每股配發）。快取不存在時才向 FinMind 補抓一次。計算在 `app/backtest/pnl.py`：
 

@@ -163,3 +163,46 @@ def test_pnl_needs_real_prices_and_validates(client, monkeypatch):
         assert bad.status_code == 422 and "晚於最後一筆" in bad.json()["detail"]
     finally:
         client.put("/api/data/source", json={"source": "simulated"})
+
+
+def test_paper_trading_buy_sell_and_totals(client, monkeypatch):
+    from app.api import companies as api_companies
+
+    assert client.get("/api/paper/trades").status_code == 409  # simulated data: no paper trading
+    prices = [{"date": "2023-12-29", "close": 99.0}, {"date": "2024-01-02", "close": 100.0}, {"date": "2024-06-03", "close": 80.0},
+              {"date": "2025-01-02", "close": 120.0}]
+    monkeypatch.setattr(api_companies, "_market_rows", lambda c: (prices, []))
+    assert client.put("/api/data/source", json={"source": "finmind"}).status_code == 200
+    try:
+        body = {"code": "9901", "buy_date": "2024-01-01", "amount": 10_000, "include_fees": False}
+        pv = client.post("/api/paper/trades", json={**body, "preview": True}).json()
+        assert pv["saved"] is False and pv["order"]["date"] == "2024-01-02" and pv["order"]["shares"] == 100
+        assert client.get("/api/paper/trades").json()["trades"] == []  # a preview saves nothing
+
+        a = client.post("/api/paper/trades", json=body).json()["trade"]
+        b = client.post("/api/paper/trades", json={**body, "shares": 50, "amount": None}).json()["trade"]
+        assert a["status"] == "open" and a["pnl"] == 2000 and a["sell"]["date"] == "2025-01-02"
+
+        bad = client.post(f"/api/paper/trades/{b['id']}/sell", json={"sell_date": "2023-12-31"})
+        assert bad.status_code == 422
+        s = client.post(f"/api/paper/trades/{b['id']}/sell", json={"sell_date": "2024-06-05"}).json()["trade"]
+        assert s["status"] == "closed" and s["sell"]["date"] == "2024-06-03" and s["pnl"] == -1000
+        assert client.post(f"/api/paper/trades/{b['id']}/sell", json={}).status_code == 409
+
+        t = client.get("/api/paper/trades").json()["totals"]
+        assert (t["open_count"], t["closed_count"]) == (1, 1)
+        assert t["unrealized_pnl"] == 2000 and t["realized_pnl"] == -1000 and t["pnl"] == 1000
+        assert t["cost"] == 15_000 and t["open_value"] == 12_000 and t["as_of"] == "2025-01-02"
+
+        d = client.get(f"/api/paper/trades/{a['id']}").json()
+        assert d["is_simulated"] is False and d["series"] and d["company"]["code"] == "9901"
+
+        late = client.post("/api/paper/trades", json={**body, "buy_date": "2025-01-02"})
+        assert late.status_code == 422 and "更早的日期" in late.json()["detail"]
+
+        assert client.post(f"/api/paper/trades/{b['id']}/reopen").status_code == 200
+        for x in (a, b):
+            assert client.delete(f"/api/paper/trades/{x['id']}").status_code == 204
+        assert client.get("/api/paper/trades").json()["trades"] == []
+    finally:
+        client.put("/api/data/source", json={"source": "simulated"})

@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import ai, companies, meta, screening, strategies, user, data
+from app.api import ai, companies, data, meta, paper, screening, strategies, user
 from app.config import get_settings
 from app.data.seed import ensure_seeded
 
@@ -29,7 +29,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for r in (meta.router, companies.router, strategies.router, screening.router, ai.router, user.router, data.router):
+for r in (meta.router, companies.router, strategies.router, screening.router, ai.router, user.router, data.router, paper.router):
     app.include_router(r)
 
 

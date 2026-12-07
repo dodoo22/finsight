@@ -164,6 +164,25 @@ class WatchlistItem(Base):
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class PaperTrade(Base):
+    """A simulated (paper) purchase. Only the user's inputs are stored; fills, dividends and P&L are recomputed
+    from real FinMind closes each time, so nothing here can drift from the data. No FK to companies on purpose:
+    re-importing companies must never delete the user's trades."""
+
+    __tablename__ = "paper_trades"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(16), index=True)
+    name: Mapped[str] = mapped_column(String(64))
+    buy_date: Mapped[date] = mapped_column(Date)  # the actual fill day (a trading day)
+    shares: Mapped[int] = mapped_column(Integer)
+    include_fees: Mapped[bool] = mapped_column(Boolean, default=True)
+    include_dividends: Mapped[bool] = mapped_column(Boolean, default=True)
+    sell_date: Mapped[date | None] = mapped_column(Date, nullable=True)  # set by a simulated sale
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ResearchEvent(Base):
     """Interaction log for user studies. Only written when the user has given consent."""
 

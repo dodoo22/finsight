@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, BookmarkCheck, Calculator, ChevronDown, ChevronRight, Columns3, Sparkles } from "lucide-react";
+import { Bookmark, BookmarkCheck, ShoppingCart, ChevronDown, ChevronRight, Columns3, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { use, useEffect, useState } from "react";
@@ -64,7 +64,7 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
           <Button onClick={async () => { if (data.watchlisted) await del(`/api/watchlist/${code}`); else await post("/api/watchlist", { code }); reload(); }}>
             {data.watchlisted ? <BookmarkCheck className="h-3.5 w-3.5 text-accent" /> : <Bookmark className="h-3.5 w-3.5" />}{data.watchlisted ? "已收藏" : "收藏"}
           </Button>
-          <Link href={`/pnl?code=${code}`}><Button><Calculator className="h-3.5 w-3.5" />損益試算</Button></Link>
+          <Link href={`/pnl?code=${code}`}><Button><ShoppingCart className="h-3.5 w-3.5" />模擬買入</Button></Link>
           <Button onClick={() => compare.toggle(code)} disabled={!compare.has(code) && compare.codes.length >= MAX_COMPARE}>
             <Columns3 className="h-3.5 w-3.5" />{compare.has(code) ? "已加入比較" : "加入比較"}
           </Button>
