@@ -89,7 +89,8 @@ def _downsample(bars: list[Bar], keep: set[int]) -> list[dict]:
 
 def simulate(prices: list[dict], dividends: list[dict], buy: date, sell: date | None = None, *,
              amount: float | None = None, shares: int | None = None, include_fees: bool = True,
-             include_dividends: bool = True, par: float = 10.0) -> dict:
+             include_dividends: bool = True, par: float = 10.0, allow_same_day: bool = False) -> dict:
+    """`allow_same_day`: an open position bought on the latest close is valued on that same close."""
     bars = clean_prices(prices)
     if not bars:
         raise PnlError("沒有這家公司的股價資料。")
@@ -105,7 +106,7 @@ def simulate(prices: list[dict], dividends: list[dict], buy: date, sell: date | 
     if buy.isoformat() < first:
         raise PnlError(f"股價資料從 {first} 開始，請選擇之後的日期。")
     si = _last_on_or_before(bars, (sell or date.fromisoformat(last)).isoformat())
-    if si is None or si <= bi:
+    if si is None or si < bi or (si == bi and not allow_same_day):
         raise PnlError("賣出日期必須晚於買進日期（至少相隔一個交易日）。")
 
     b, s = bars[bi], bars[si]

@@ -91,3 +91,45 @@ def test_errors(kw, msg):
 def test_requires_exactly_one_of_amount_or_shares():
     with pytest.raises(PnlError):
         simulate(PRICES, [], date(2024, 1, 2), amount=1000, shares=10)
+
+
+def test_same_day_valuation_for_a_position_just_bought():
+    with pytest.raises(PnlError):
+        simulate(PRICES, [], date(2025, 1, 2), shares=1000)
+    r = simulate(PRICES, [], date(2025, 1, 2), shares=1000, allow_same_day=True)
+    assert r["holding_days"] == 0 and r["buy"]["date"] == r["sell"]["date"] == "2025-01-02"
+    assert r["pnl"] == -(r["buy"]["fee"] + r["sell"]["fee"] + r["sell"]["tax"])  # only the trading costs so far
+    assert r["annualized_pct"] is None and r["max_drawdown_pct"] == 0
+
+
+def test_market_refresh_keeps_cache_on_empty_or_failed_answers(tmp_path, monkeypatch):
+    import json
+    import os
+
+    from app.api import companies
+    from app.data import finmind
+
+    monkeypatch.setattr(finmind, "CACHE_DIR", tmp_path)
+    old = [{"date": "2024-01-02", "close": 100.0}]
+    paths = [tmp_path / f"{d}_9999_{finmind.START_DATE}.json" for d in companies.MARKET_DATASETS]
+    for p in paths:
+        p.write_text(json.dumps(old))
+        os.utime(p, (0, 0))  # very old copy
+
+    monkeypatch.setattr(finmind.FinMindClient, "_fetch", lambda self, *a: [])
+    companies._refresh_market("9999")
+    assert json.loads(paths[0].read_text()) == old  # an empty answer never wipes the cache
+
+    def quota(self, *a):
+        raise finmind.QuotaExceeded("quota")
+    for p in paths:
+        os.utime(p, (0, 0))
+    monkeypatch.setattr(finmind.FinMindClient, "_fetch", quota)
+    companies._refresh_market("9999")
+    assert json.loads(paths[0].read_text()) == old
+
+    new = old + [{"date": "2024-01-03", "close": 101.0}]
+    monkeypatch.setattr(finmind.FinMindClient, "_fetch", lambda self, *a: new)
+    companies._refresh_market("9999")
+    assert json.loads(paths[0].read_text()) == new
+    companies._refresh_market("9999")  # fresh now: no fetch needed

@@ -101,6 +101,10 @@ uv run python -m app.data.finmind --activate            # 匯入後切換為 Fin
 
 ## 模擬交易使用的資料
 
+模擬交易（`/api/paper/*`）以最新一筆收盤價買進與賣出。持有中的部位與每次買進前，會先檢查該公司的股價／股利快取：超過 3 小時就向 FinMind 重抓（`app/api/companies.py` 的 `_refresh_market`）。抓取失敗、額度用完、或回傳筆數比快取少時，沿用原本的快取，不會覆蓋；介面一律顯示所用收盤價的日期。資料庫只存使用者的操作（公司、成交日、股數、選項、賣出日），損益每次重新計算。
+
+以下為歷史損益的計算規則（模擬交易與 `GET /api/companies/{code}/pnl` 共用）：
+
 `GET /api/companies/{code}/pnl` 讀取匯入時快取的 `TaiwanStockPrice`（每日收盤價）與 `TaiwanStockDividend`（除權息日、每股配發）。快取不存在時才向 FinMind 補抓一次。計算在 `app/backtest/pnl.py`：
 
 - 以收盤價成交；非交易日順延（買進）或往前（賣出）。

@@ -99,7 +99,7 @@ data_sync_logs (id PK, source, status, message, record_count, finished_at)
 | `POST /api/screen/preview` · `/diagnose` · `/explain` · `/sensitivity` | 即時篩選、條件影響與建議、單一公司解釋、權重敏感度 |
 | `GET /api/ai/status` · `POST /api/ai/parse` | AI 狀態、自然語言解析 |
 | `GET/POST /api/watchlist` · `DELETE /api/watchlist/{code}` | 收藏 |
-| `GET/POST /api/paper/trades`（`preview: true` 只預覽不存）· `GET/DELETE /api/paper/trades/{id}` · `POST /api/paper/trades/{id}/sell` · `POST /api/paper/trades/{id}/reopen` | 模擬交易（紙上持股；僅限 FinMind 真實資料） |
+| `GET/POST /api/paper/trades`（以最新收盤價買進；`preview: true` 只預覽不存）· `GET/DELETE /api/paper/trades/{id}` · `POST /api/paper/trades/{id}/sell`（以最新收盤價賣出） · `POST /api/paper/trades/{id}/reopen` | 模擬交易（紙上持股；僅限 FinMind 真實資料） |
 | `GET /api/dashboard` | 總覽資料 |
 | `GET/PUT /api/settings/research` · `POST/DELETE /api/research/events` · `GET /api/research/export` | 研究紀錄同意、事件、匿名化匯出 |
 

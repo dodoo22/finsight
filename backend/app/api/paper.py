@@ -1,6 +1,8 @@
-"""Paper trading (模擬持股): simulated buys and sells on real FinMind closes.
+"""Paper trading (模擬持股): buy now, come back later and see how it went.
 
-Only the inputs are stored (company, fill day, shares, options, sell day). Every figure is recomputed by
+A simulated buy fills at the latest real close; a simulated sale fills at the latest close of the day it is made.
+Prices are refreshed from FinMind when the cached copy is a few hours old (best effort; the close date used is
+always shown). Only the inputs are stored (company, fill day, shares, options, sell day). Every figure is recomputed by
 `app.backtest.pnl.simulate` from the cached real prices and dividend records, so the portfolio always agrees
 with the data. Simulated datasets are refused: there are no real prices to trade on.
 """
@@ -16,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.api import companies as market  # market._market_rows: patched in tests
 from app.api.deps import dataset_dep, session_dep
-from app.backtest.pnl import PnlError, simulate
+from app.backtest.pnl import PnlError, clean_prices, simulate
 from app.data import finmind
 from app.indicators.dataset import Dataset
 from app.models import PaperTrade
@@ -31,10 +33,11 @@ def _require_real(ds: Dataset) -> None:
         raise HTTPException(409, "模擬交易需要真實股價。目前使用模擬資料，請到「設定 → 資料來源」切換為 FinMind 真實資料。")
 
 
-def _run(t: PaperTrade, sell: date | None = None) -> dict:
-    prices, divs = market._market_rows(t.code)
-    return simulate(prices, divs, t.buy_date, sell if sell is not None else t.sell_date, shares=t.shares,
-                    include_fees=t.include_fees, include_dividends=t.include_dividends)
+def _run(t: PaperTrade) -> dict:
+    """Open positions are valued at the latest close (refreshed); closed ones at their sale close."""
+    prices, divs = market._market_rows(t.code, fresh=t.sell_date is None)
+    return simulate(prices, divs, t.buy_date, t.sell_date, shares=t.shares, include_fees=t.include_fees,
+                    include_dividends=t.include_dividends, allow_same_day=True)
 
 
 def _row(t: PaperTrade) -> dict:
@@ -76,7 +79,6 @@ def list_trades(ds: Dataset = Depends(dataset_dep), session: Session = Depends(s
 
 class BuyBody(BaseModel):
     code: str
-    buy_date: date
     amount: float | None = Field(default=None, gt=0)
     shares: int | None = Field(default=None, gt=0)
     include_fees: bool = True
@@ -87,21 +89,21 @@ class BuyBody(BaseModel):
 
 @router.post("/trades")
 def buy(body: BuyBody, ds: Dataset = Depends(dataset_dep), session: Session = Depends(session_dep)):
-    """Simulated buy at the close of the first trading day on/after `buy_date`. `preview` shows the fill only."""
+    """Simulated buy now: fills at the latest close (prices refreshed first). `preview` shows the order only."""
     _require_real(ds)
     c = ds.companies.get(body.code)
     if c is None:
         raise HTTPException(404, "找不到公司")
-    prices, divs = market._market_rows(body.code)
+    prices, divs = market._market_rows(body.code, fresh=True)
+    bars = clean_prices(prices)
+    if not bars:
+        raise HTTPException(422, "沒有這家公司的股價資料。")
     try:
-        r = simulate(prices, divs, body.buy_date, None, amount=body.amount, shares=body.shares,
-                     include_fees=body.include_fees, include_dividends=body.include_dividends)
+        r = simulate(prices, divs, date.fromisoformat(bars[-1].day), None, amount=body.amount, shares=body.shares,
+                     include_fees=body.include_fees, include_dividends=body.include_dividends, allow_same_day=True)
     except PnlError as e:
-        if "賣出日期必須晚於" in str(e):  # buying on the latest close: nothing to hold yet
-            raise HTTPException(422, "買進日期是最後一筆股價當天或之後，還沒有後續股價可以追蹤，請選更早的日期。")
         raise HTTPException(422, str(e))
-    order = {"code": c.code, "name": c.name, "requested_date": body.buy_date.isoformat(), **r["buy"],
-             "notes": [n for n in r["notes"] if "買進" in n]}
+    order = {"code": c.code, "name": c.name, **r["buy"]}
     if body.preview:
         return {"order": order, "saved": False}
     t = PaperTrade(code=c.code, name=c.name, buy_date=date.fromisoformat(r["buy"]["date"]), shares=r["buy"]["shares"],
@@ -125,13 +127,9 @@ def trade_detail(trade_id: int, ds: Dataset = Depends(dataset_dep), session: Ses
             "company": {"code": t.code, "name": t.name}, "data_source": DATA_SOURCE, "is_simulated": False, **r}
 
 
-class SellBody(BaseModel):
-    sell_date: date | None = None  # default: the latest close
-
-
 @router.post("/trades/{trade_id}/sell")
-def sell(trade_id: int, body: SellBody, ds: Dataset = Depends(dataset_dep), session: Session = Depends(session_dep)):
-    """Simulated sale of the whole position at the close of the last trading day on/before `sell_date`."""
+def sell(trade_id: int, ds: Dataset = Depends(dataset_dep), session: Session = Depends(session_dep)):
+    """Simulated sale of the whole position now, at the latest close (prices refreshed first)."""
     _require_real(ds)
     t = session.get(PaperTrade, trade_id)
     if t is None:
@@ -139,12 +137,12 @@ def sell(trade_id: int, body: SellBody, ds: Dataset = Depends(dataset_dep), sess
     if t.sell_date is not None:
         raise HTTPException(409, "這筆已經模擬賣出了。")
     try:
-        r = _run(t, body.sell_date)
+        r = _run(t)
     except PnlError as e:
         raise HTTPException(422, str(e))
     t.sell_date = date.fromisoformat(r["sell"]["date"])
     session.commit()
-    return {"trade": _row(t), "notes": [n for n in r["notes"] if "賣出" in n]}
+    return {"trade": _row(t)}
 
 
 @router.post("/trades/{trade_id}/reopen")

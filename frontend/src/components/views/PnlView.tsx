@@ -12,7 +12,7 @@ import { useApi, useAsync, useDebounced } from "@/lib/hooks";
 interface Co { code: string; name: string; industry: string }
 interface DivEvent { type: "cash" | "stock"; date: string; per_share: number; period: string; pay_date?: string | null; shares: number; amount?: number; shares_added?: number }
 interface Fill { date: string; price: number; shares: number; value: number; fee: number; cost: number }
-interface Order extends Fill { code: string; name: string; requested_date: string; notes: string[] }
+interface Order extends Fill { code: string; name: string }
 interface Trade {
   id: number; code: string; name: string; status: "open" | "closed"; shares: number; note: string;
   include_fees: boolean; include_dividends: boolean; error: string | null;
@@ -45,12 +45,6 @@ const pct = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toF
 const price = (v: number) => v.toLocaleString("zh-TW", { maximumFractionDigits: 2 });
 
 const tone = (v: number) => (v > 0 ? "text-good-ink" : v < 0 ? "text-bad-ink" : "text-ink");
-
-function yearsAgo(n: number) {
-  const d = new Date();
-  d.setFullYear(d.getFullYear() - n);
-  return d.toISOString().slice(0, 10);
-}
 
 function holding(days: number) {
   const y = Math.floor(days / 365);
@@ -131,7 +125,6 @@ function BuyPanel({ onBought }: { onBought: (id: number) => void }) {
   const code = params.get("code") ?? (list.find((c) => c.code === "2330") ?? list[0])?.code ?? "";
   const setCode = (c: string) => router.replace(`/pnl?code=${c}`, { scroll: false });
 
-  const [buy, setBuy] = useState(() => yearsAgo(1));
   const [mode, setMode] = useState<"amount" | "shares">("amount");
   const [amount, setAmount] = useState("100000");
   const [shares, setShares] = useState("1000");
@@ -140,8 +133,8 @@ function BuyPanel({ onBought }: { onBought: (id: number) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const order = code && buy ? {
-    code, buy_date: buy, include_fees: fees, include_dividends: divs,
+  const order = code ? {
+    code, include_fees: fees, include_dividends: divs,
     ...(mode === "amount" ? { amount: Number(amount) || 0 } : { shares: Math.floor(Number(shares) || 0) }),
   } : null;
   const key = useDebounced(order ? JSON.stringify(order) : null, 350);
@@ -158,20 +151,10 @@ function BuyPanel({ onBought }: { onBought: (id: number) => void }) {
   }
 
   return (
-    <Card title="模擬買入" subtitle="以當天收盤價成交，不會真的下單" className="self-start lg:sticky lg:top-2" bodyClassName="space-y-4">
+    <Card title="模擬買入" subtitle="以最新收盤價買進，之後回來看賺了多少" className="self-start lg:sticky lg:top-2" bodyClassName="space-y-4">
       <Field label="公司">
         {companies.data ? <CompanyPicker companies={list} value={code} onChange={setCode} /> : <Input disabled placeholder="載入中…" />}
       </Field>
-      <Field label="買進日期">
-        <Input type="date" value={buy} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setBuy(e.target.value)} />
-      </Field>
-      <div className="-mt-2 flex flex-wrap gap-1.5">
-        {[1, 3, 5].map((n) => (
-          <button key={n} type="button" onClick={() => setBuy(yearsAgo(n))}
-            className={cn("rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors",
-              buy === yearsAgo(n) ? "bg-pill text-on-pill" : "bg-well text-ink-2 hover:text-ink")}>{n} 年前</button>
-        ))}
-      </div>
       <div className="space-y-2">
         <span className="text-[12px] font-medium tracking-[0.02em] text-ink-3">買進數量</span>
         <div><Tabs small value={mode} onChange={setMode} items={[{ value: "amount", label: "金額" }, { value: "shares", label: "股數" }]} /></div>
@@ -197,12 +180,11 @@ function BuyPanel({ onBought }: { onBought: (id: number) => void }) {
         <div className="mb-1.5 text-[12px] font-medium tracking-[0.02em] text-ink-3">委託預覽</div>
         {preview.error ? <p className="text-bad-ink">{preview.error}</p> : !o ? <p className="text-ink-3">計算中…</p> : (
           <div className={cn("space-y-1 transition-opacity", preview.loading && "opacity-60")}>
-            <div className="flex justify-between"><span className="text-ink-2">成交日</span><span className="tabular">{o.date}</span></div>
-            <div className="flex justify-between"><span className="text-ink-2">成交價（收盤）</span><span className="tabular">{price(o.price)} 元</span></div>
+            <div className="flex justify-between"><span className="text-ink-2">成交價</span><span className="tabular">{price(o.price)} 元</span></div>
             <div className="flex justify-between"><span className="text-ink-2">股數</span><span className="tabular">{o.shares.toLocaleString("zh-TW")} 股</span></div>
             {fees && <div className="flex justify-between"><span className="text-ink-2">手續費</span><span className="tabular">{nt(o.fee)} 元</span></div>}
             <div className="flex justify-between border-t border-line pt-1 font-medium"><span>買進成本</span><span className="tabular">{nt(o.cost)} 元</span></div>
-            {o.notes.map((n) => <p key={n} className="pt-1 text-[12px] text-ink-3">{n}</p>)}
+            <p className="pt-1 text-[12px] text-ink-3">以 {o.date} 收盤價成交。台股沒有盤中即時價，收盤後資料更新，之後的漲跌會反映在持股損益。</p>
           </div>
         )}
       </div>
@@ -216,19 +198,19 @@ function BuyPanel({ onBought }: { onBought: (id: number) => void }) {
 
 // ------------------------------------------------------------------ holdings
 function SellForm({ trade, onDone, onCancel }: { trade: Trade; onDone: () => void; onCancel: () => void }) {
-  const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   async function confirmSell() {
     setBusy(true); setErr(null);
-    try { await post(`/api/paper/trades/${trade.id}/sell`, { sell_date: date || null }); onDone(); }
+    try { await post(`/api/paper/trades/${trade.id}/sell`, {}); onDone(); }
     catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   return (
     <div className="flex flex-wrap items-center gap-2 py-1 text-[13.5px]">
-      <span className="text-ink-2">賣出 {trade.name} 全部持股，賣出日期</span>
-      <Input type="date" className="h-8" value={date} min={trade.buy?.date} max={trade.last_price_date} onChange={(e) => setDate(e.target.value)} aria-label="賣出日期" />
-      <span className="text-[12px] text-ink-3">{date ? "以當天（或之前最近一個交易日）收盤價成交" : `未填以最新收盤價（${trade.last_price_date}）成交`}</span>
+      <span className="text-ink-2">
+        以最新收盤價{trade.sell ? `（${trade.sell.date}・${price(trade.sell.price)} 元）` : ""}賣出 {trade.name} 全部 {trade.sell?.shares.toLocaleString("zh-TW") ?? trade.shares} 股
+        {trade.pnl !== undefined && <>，預估損益 <Signed v={trade.pnl}>{signed(trade.pnl)}</Signed> 元</>}
+      </span>
       <div className="ml-auto flex gap-1.5">
         <Button size="sm" variant="ghost" onClick={onCancel}>取消</Button>
         <Button size="sm" variant="primary" loading={busy} onClick={confirmSell}>確認模擬賣出</Button>
@@ -266,7 +248,7 @@ function TradeTable({ trades, closed, selected, onSelect, reload }:
                   <Td className="tabular text-right">{t.sell.shares.toLocaleString("zh-TW")}</Td>
                   <Td className="tabular text-right">{nt(t.buy.cost)}</Td>
                   {closed ? <Td className="tabular text-ink-2">{t.sell.date}</Td> : null}
-                  <Td className="tabular text-right">{price(t.sell.price)}{!closed && <span className="ml-1.5 text-[12px] text-ink-3">{t.sell.date.slice(5)}</span>}</Td>
+                  <Td className="tabular text-right">{price(t.sell.price)}<span className="ml-1.5 text-[12px] text-ink-3">{t.sell.date.slice(5)}</span></Td>
                   <Td className="text-right"><Signed v={t.pnl!}>{signed(t.pnl!)}</Signed></Td>
                   <Td className="text-right"><Signed v={t.return_pct!}>{pct(t.return_pct!)}</Signed></Td>
                 </>)}
@@ -313,7 +295,7 @@ function TradeDetail({ id, version }: { id: number; version: number }) {
           <span className="tabular text-ink-3">{r.company.code}</span> {r.company.name}
         </Link>
         <Badge tone={open ? "neutral" : "outline"}>{open ? "持有中" : "已賣出"}</Badge>
-        <span className="text-ink-3">{r.buy.date} 買進 → {open ? `${r.sell.date}（最新收盤）` : `${r.sell.date} 賣出`}</span>
+        <span className="text-ink-3">{r.buy.date} 買進 → {open ? `持有中（股價至 ${r.sell.date}）` : `${r.sell.date} 賣出`}</span>
         <span className="text-ink-3">・持有 {holding(r.holding_days)}{r.annualized_pct !== null && `・年化 ${pct(r.annualized_pct)}`}</span>
       </div>
 
@@ -379,14 +361,14 @@ export function PnlView() {
   return (
     <div className="mx-auto max-w-[1500px] p-6">
       <PageHeader title="模擬交易"
-        description="選一檔股票、挑過去某一天模擬買進，用真實歷史收盤價追蹤這些紙上持股的損益；隨時可以模擬賣出。不會真的下單。" />
+        description={<>現在模擬買進，之後回來看這些紙上持股賺了多少；隨時可以模擬賣出。用 FinMind 真實收盤價，不會真的下單。{tt?.as_of && <span className="ml-1 text-ink-2">股價更新至 {tt.as_of}。</span>}</>} />
 
       <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
         <BuyPanel onBought={(id) => { setPicked(id); reload(); }} />
 
         <div className="min-w-0 space-y-4">
           {error ? <SimRequired error={error} /> : !data ? (loading ? <Loading /> : null) : trades.length === 0 ? (
-            <Card><Empty>還沒有模擬持股。在左邊選公司、買進日期和金額，按「模擬買入」。</Empty></Card>
+            <Card><Empty>還沒有模擬持股。在左邊選公司和金額，按「模擬買入」，之後回來就能看到損益。</Empty></Card>
           ) : (<>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <Stat tone="sky" i={0} label="總損益" icon={tt!.pnl >= 0 ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}

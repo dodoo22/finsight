@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import time
 from datetime import date
 
 import httpx
@@ -135,8 +137,35 @@ def company_detail(code: str, ds: Dataset = Depends(dataset_dep), session: Sessi
     }
 
 
-def _market_rows(code: str) -> tuple[list[dict], list[dict]]:
-    """Daily closes and dividend records for one company: the import's cache, fetched once if missing."""
+MARKET_DATASETS = ("TaiwanStockPrice", "TaiwanStockDividend")
+REFRESH_AFTER = 3 * 3600  # seconds: re-fetch a company's prices when the cached copy is older than this
+
+
+def _refresh_market(code: str) -> None:
+    """Re-fetch one company's daily closes and dividends when the cache is old. Best effort: on quota or
+    network errors the cached copy stays in use (callers show the date of the last close they used)."""
+    token = get_settings().finmind_token
+    paths = [finmind.CACHE_DIR / f"{d}_{code}_{finmind.START_DATE}.json" for d in MARKET_DATASETS]
+    if all(p.exists() and time.time() - p.stat().st_mtime < REFRESH_AFTER for p in paths):
+        return
+    client = finmind.FinMindClient(token=token, log=lambda *_: None)
+    for d, path in zip(MARKET_DATASETS, paths):
+        try:
+            rows = client._fetch(d, code, finmind.START_DATE)
+        except (finmind.FinMindError, httpx.HTTPError):  # QuotaExceeded is a FinMindError
+            return
+        old = json.loads(path.read_text()) if path.exists() else []
+        if rows and len(rows) >= len(old):  # never replace a good copy with an empty or shorter answer
+            path.write_text(json.dumps(rows, ensure_ascii=False))
+        else:
+            path.touch()  # checked just now; try again after REFRESH_AFTER
+
+
+def _market_rows(code: str, fresh: bool = False) -> tuple[list[dict], list[dict]]:
+    """Daily closes and dividend records for one company: the import's cache, fetched once if missing.
+    `fresh`: first bring the cache up to date (paper trading needs today's close)."""
+    if fresh:
+        _refresh_market(code)
     client = finmind.FinMindClient(token=get_settings().finmind_token)
     try:
         return (client.get("TaiwanStockPrice", code, finmind.START_DATE),
