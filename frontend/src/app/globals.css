@@ -17,9 +17,9 @@
   --color-well: rgb(60 40 15 / 0.055);
   --color-line: rgb(60 40 15 / 0.09);
   --color-line-strong: rgb(60 40 15 / 0.17);
-  --color-mesh-a: #fde2b6;
-  --color-mesh-b: #fff0c4;
-  --color-mesh-c: #ffd2b0;
+  --color-mesh-a: #f8e6cc;
+  --color-mesh-b: #fbf1dc;
+  --color-mesh-c: #f5e0d0;
 
   /* ink */
   --color-ink: #1c2340;
@@ -27,17 +27,17 @@
   --color-ink-3: #67656f;
 
   /* brand */
-  --color-accent: #b0500b;
-  --color-accent-ink: #9a4409;
-  --color-accent-soft: #fde9d5;
+  --color-accent: #94582a;
+  --color-accent-ink: #7a4620;
+  --color-accent-soft: #f4e9dc;
   --color-pill: #1c2340;
   --color-on-pill: #fdfbf6;
 
   /* KPI tiles */
-  --color-tile-sky: #ffcf9f;
-  --color-tile-mint: #fde49c;
-  --color-tile-lemon: #fbefd6;
-  --color-tile-coral: #f8b89a;
+  --color-tile-sky: #efdcc4;
+  --color-tile-mint: #f3e8cc;
+  --color-tile-lemon: #f6f0e5;
+  --color-tile-coral: #ecd6c8;
   --color-tile-ink: #1c2340;
 
   /* status (fixed; icon + label always accompany) */
@@ -110,9 +110,9 @@ html[data-theme="dark"] {
   --color-glass: rgb(255 255 255 / 0.05); --color-glass-2: rgb(255 255 255 / 0.085); --color-glass-3: #29221a;
   --color-rim: rgb(255 255 255 / 0.075); --color-well: rgb(255 255 255 / 0.065);
   --color-line: rgb(255 255 255 / 0.085); --color-line-strong: rgb(255 255 255 / 0.16);
-  --color-mesh-a: rgb(240 140 50 / 0.26); --color-mesh-b: rgb(240 190 70 / 0.16); --color-mesh-c: rgb(235 110 70 / 0.18);
+  --color-mesh-a: rgb(200 140 80 / 0.16); --color-mesh-b: rgb(210 180 110 / 0.09); --color-mesh-c: rgb(190 120 90 / 0.1);
   --color-ink: #f3eee6; --color-ink-2: #bdb3a6; --color-ink-3: #a0968a;
-  --color-accent: #f5a25d; --color-accent-ink: #fbc28d; --color-accent-soft: rgb(245 162 93 / 0.15);
+  --color-accent: #d9ad84; --color-accent-ink: #ecc9a6; --color-accent-soft: rgb(217 173 132 / 0.13);
   --color-pill: #f3eee6; --color-on-pill: #1a1610;
   --color-good-ink: #6fd3b0; --color-good-soft: rgb(111 211 176 / 0.13);
   --color-warn-ink: #e8bd62; --color-warn-soft: rgb(232 189 98 / 0.13);
@@ -146,6 +146,9 @@ html[data-theme="dark"][data-palette="sage"] {
   --color-page: #0c120f;
   --color-mesh-a: rgb(80 160 110 / 0.28); --color-mesh-b: rgb(200 180 90 / 0.14); --color-mesh-c: rgb(60 150 130 / 0.2);
   --color-accent: #8fd1ad; --color-accent-ink: #b9e3c8; --color-accent-soft: rgb(143 209 173 / 0.15);
+}
+html[data-theme="dark"]:not([data-palette="mono"], [data-palette="pastel"], [data-palette="ocean"], [data-palette="sage"]) {
+  --color-tile-sky: #d9c3a6; --color-tile-mint: #dccfb0; --color-tile-lemon: #e4ddd0; --color-tile-coral: #d4baa9;
 }
 /* the inverted mono sky tile carries light ink */
 html[data-palette="mono"]:not([data-theme="dark"]) .tile-sky { --color-tile-ink: #f6f6f4; }
