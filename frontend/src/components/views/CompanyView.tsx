@@ -49,11 +49,11 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-3">
-            <span className="tabular rounded-full bg-pill px-3 py-1 text-[13px] font-bold text-on-pill">{c.code}</span>
+            <span className="tabular rounded-full bg-pill px-3 py-1 text-[14px] font-bold text-on-pill">{c.code}</span>
             <RiseTitle text={c.name} />
             {c.is_simulated && <SimNotice />}
           </div>
-          <p className="mt-1 text-[13px] text-ink-2">{c.industry}・{c.market}・{c.description}</p>
+          <p className="mt-1 text-[14px] text-ink-2">{c.industry}・{c.market}・{c.description}</p>
         </div>
         <div className="flex items-center gap-2">
           <Select value={strategyId ?? ""} className="w-52" onChange={(e) => router.replace(e.target.value ? `/companies/${code}?strategy=${e.target.value}` : `/companies/${code}`)}>
@@ -81,7 +81,7 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
               <div key={r.metric}>
                 <div className="truncate text-ink-3">{r.name}</div>
                 <div className="tabular font-medium">{fmt(r.value, r.unit)}</div>
-                <div className="tabular text-[11px] text-ink-3">同業中位 {fmt(r.industry_median, r.unit)}</div>
+                <div className="tabular text-[12px] text-ink-3">同業中位 {fmt(r.industry_median, r.unit)}</div>
               </div>
             ))}
           </div>
@@ -90,10 +90,10 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
         <Card title="財務風險提醒" subtitle={`依 FY${data.latest_annual} 年度資料自動檢查（與策略無關）`}>
-          {data.risk_flags.length === 0 ? <p className="text-[13px] text-ink-3">未偵測到預設的風險訊號。</p> : (
+          {data.risk_flags.length === 0 ? <p className="text-[14px] text-ink-3">未偵測到預設的風險訊號。</p> : (
             <ul className="space-y-1.5">
               {data.risk_flags.map((f) => (
-                <li key={f.code} className="flex items-center gap-2 text-[13px]">
+                <li key={f.code} className="flex items-center gap-2 text-[14px]">
                   <RiskBadge level={f.level}>{f.level === "high" ? "高" : f.level === "medium" ? "中" : "提示"}</RiskBadge>
                   <span>{f.message}</span><span className="text-xs text-ink-3">（{f.period}）</span>
                 </li>
@@ -145,7 +145,7 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
 
       <Card className="mt-4" title="同產業比較" subtitle={`FY${data.latest_annual}・${c.industry}・同業 PR：百分位排名（已依指標方向調整，越高越佳）`}>
         <div className="max-h-[480px] overflow-auto">
-          <table className="w-full border-collapse text-[13px]">
+          <table className="w-full border-collapse text-[14px]">
             <thead><tr><Th>指標</Th><Th className="text-right">本公司</Th><Th className="text-right">同業中位數</Th><Th className="text-right">同業平均</Th><Th className="text-right">全市場中位數</Th><Th className="text-right">同業 PR</Th><Th>計算方式</Th></tr></thead>
             <tbody>
               {data.industry_position.map((p) => (
@@ -165,7 +165,7 @@ export function CompanyView({ params }: { params: Promise<{ code: string }> }) {
       </Card>
 
       <Card className="mt-4" title="資料來源與財報期間">
-        <table className="w-full text-[13px]">
+        <table className="w-full text-[14px]">
           <thead><tr><Th>期間</Th><Th>期末日</Th><Th>公告日</Th><Th>來源</Th></tr></thead>
           <tbody>
             {data.reports.map((r) => (
@@ -198,9 +198,9 @@ function StrategyFit({ code, strategyId }: { code: string; strategyId: number })
       <div className="mb-3 flex flex-wrap items-center gap-5">
         <div><div className="text-xs text-ink-3">個人化評分</div><div className="tabular text-3xl font-semibold">{r.score?.toFixed(1) ?? "—"}</div></div>
         <div><div className="text-xs text-ink-3">判定</div><div className="mt-1"><StatusBadge status={r.classification} /></div></div>
-        <div><div className="text-xs text-ink-3">條件</div><div className="tabular mt-1 text-[13px]">符合 {r.passed}・未達 {r.failed}・資料不足 {r.missing}</div></div>
+        <div><div className="text-xs text-ink-3">條件</div><div className="tabular mt-1 text-[14px]">符合 {r.passed}・未達 {r.failed}・資料不足 {r.missing}</div></div>
       </div>
-      <p className="mb-1 text-[13px] leading-relaxed">{ex.summary}</p>
+      <p className="mb-1 text-[14px] leading-relaxed">{ex.summary}</p>
       {ex.score_note && <p className="mb-3 text-xs text-ink-3">{ex.score_note}</p>}
       <ul className="divide-y divide-line rounded-xl border border-line">
         {ex.items.map((it) => (
@@ -208,11 +208,11 @@ function StrategyFit({ code, strategyId }: { code: string; strategyId: number })
             <button className="flex w-full items-start gap-2 text-left" onClick={() => setOpen(open === it.condition_id ? null : it.condition_id)}>
               <StatusBadge status={it.status} compact />
               <Badge tone="outline">{it.type === "hard" ? "硬" : "軟"}</Badge>
-              <span className="flex-1 text-[13px] leading-snug">{it.text}</span>
+              <span className="flex-1 text-[14px] leading-snug">{it.text}</span>
               {open === it.condition_id ? <ChevronDown className="mt-0.5 h-3.5 w-3.5 text-ink-3" /> : <ChevronRight className="mt-0.5 h-3.5 w-3.5 text-ink-3" />}
             </button>
             {open === it.condition_id && (
-              <div className="mt-2 space-y-1 rounded-lg bg-well px-3 py-2 text-[11px] text-ink-2">
+              <div className="mt-2 space-y-1 rounded-lg bg-well px-3 py-2 text-[12px] text-ink-2">
                 <div>規則 ID：<span className="font-mono">{it.trace.rule_id}</span>　條件：{it.label}</div>
                 {it.trace.formula && <div>指標公式：{it.trace.metric_name}＝{it.trace.formula}</div>}
                 <div>左側：{it.trace.left.description}＝{fmt(it.trace.left.value, it.trace.left.unit)}{it.trace.left.periods.length > 0 && `（期間 ${it.trace.left.periods.join("、")}）`}</div>
@@ -226,7 +226,7 @@ function StrategyFit({ code, strategyId }: { code: string; strategyId: number })
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-[11px] text-ink-3">{ex.disclaimer}</p>
+      <p className="mt-2 text-[12px] text-ink-3">{ex.disclaimer}</p>
     </Card>
   );
 }
@@ -240,8 +240,8 @@ function SummaryCard({ code }: { code: string }) {
       actions={dataset?.ai.enabled && !ai && <Button size="sm" onClick={() => setAi(true)}><Sparkles className="h-3 w-3" />產生 AI 摘要</Button>}>
       {loading ? <Loading label={ai ? "AI 撰寫中…" : "載入中…"} /> : error ? <ErrorBox>{error}</ErrorBox> : (
         <>
-          <p className={cn("whitespace-pre-line text-[13px] leading-relaxed")}>{data?.text}</p>
-          <p className="mt-2 text-[11px] text-ink-3">摘要僅根據系統計算的 FY{data?.facts.period} 指標與同業中位數撰寫，不構成投資建議。</p>
+          <p className={cn("whitespace-pre-line text-[14px] leading-relaxed")}>{data?.text}</p>
+          <p className="mt-2 text-[12px] text-ink-3">摘要僅根據系統計算的 FY{data?.facts.period} 指標與同業中位數撰寫，不構成投資建議。</p>
         </>
       )}
     </Card>

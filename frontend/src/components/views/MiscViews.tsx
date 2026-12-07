@@ -20,12 +20,12 @@ export function WatchlistView() {
       {error && <ErrorBox>{error}</ErrorBox>}
       {!data ? <Loading /> : data.items.length === 0 ? <Empty>尚未收藏企業。可在結果表、企業探索或公司頁點選收藏。</Empty> : (
         <div className="rounded-2xl border border-line bg-glass-2">
-          <table className="w-full border-collapse text-[13px]">
+          <table className="w-full border-collapse text-[14px]">
             <thead><tr><Th>公司</Th><Th className="text-right">ROE</Th><Th className="text-right">營收成長</Th><Th className="text-right">負債比</Th><Th className="text-right">本益比</Th><Th>風險</Th><Th>收藏時間</Th><Th className="text-right">操作</Th></tr></thead>
             <tbody>
               {data.items.map((w) => (
                 <tr key={w.code}>
-                  <Td><Link className="font-medium hover:text-accent" href={`/companies/${w.code}`}><span className="tabular text-ink-3">{w.code}</span> {w.name}</Link><div className="text-[11px] text-ink-3">{w.industry}</div></Td>
+                  <Td><Link className="font-medium hover:text-accent" href={`/companies/${w.code}`}><span className="tabular text-ink-3">{w.code}</span> {w.name}</Link><div className="text-[12px] text-ink-3">{w.industry}</div></Td>
                   <Td className="tabular text-right">{fmt(w.key_metrics.roe, "percent")}</Td>
                   <Td className="tabular text-right">{fmt(w.key_metrics.revenue_growth, "percent")}</Td>
                   <Td className="tabular text-right">{fmt(w.key_metrics.debt_ratio, "percent")}</Td>
@@ -58,7 +58,7 @@ export function HistoryView() {
       {error && <ErrorBox>{error}</ErrorBox>}
       {!data ? <Loading /> : data.runs.length === 0 ? <Empty>尚無分析紀錄</Empty> : (
         <div className="rounded-2xl border border-line bg-glass-2">
-          <table className="w-full border-collapse text-[13px]">
+          <table className="w-full border-collapse text-[14px]">
             <thead><tr><Th>執行時間</Th><Th>策略</Th><Th>資料</Th><Th className="text-right">完全</Th><Th className="text-right">部分</Th><Th className="text-right">資料不足</Th><Th className="text-right">不符合</Th><Th>評分前段</Th><Th /></tr></thead>
             <tbody>
               {data.runs.map((r) => (
@@ -108,7 +108,7 @@ export function SettingsView() {
       <AppearanceCard />
       <Card title="AI 設定" subtitle="API Key 只存在後端 .env，不會傳到瀏覽器。">
         {ds.data ? (
-          <div className="text-[13px]">
+          <div className="text-[14px]">
             {ds.data.ai.enabled ? <p>已啟用 Claude（模型：<span className="font-mono">{ds.data.ai.model}</span>）。AI 只負責理解需求與撰寫摘要，所有財務數值與評分由程式計算。</p>
               : <p>目前為<b>示範模式</b>：未設定 <span className="font-mono">ANTHROPIC_API_KEY</span>。自然語言解析使用關鍵字規則（非 AI），摘要使用規則式模板。在專案根目錄的 <span className="font-mono">.env</span> 設定金鑰後重啟後端即可啟用。</p>}
           </div>
@@ -117,7 +117,7 @@ export function SettingsView() {
 
       <Card title="研究紀錄（使用者實驗）" subtitle="預設關閉。開啟後只記錄操作事件（原始需求、AI 產生的規則、修改內容、時間），不含個人資料；匯出時參與者 ID 會再經雜湊處理。">
         {!research.data ? <Loading /> : (
-          <div className="space-y-3 text-[13px]">
+          <div className="space-y-3 text-[14px]">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={research.data.consent} disabled={busy}
                 onChange={async (e) => { setBusy(true); await put("/api/settings/research", { consent: e.target.checked }); research.reload(); setBusy(false); }} />
@@ -142,7 +142,7 @@ export function SettingsView() {
         {!ds.data ? <Loading /> : (
           <div className="space-y-3">
             {ds.data.sources.map((s) => (
-              <div key={s.key} className="rounded-xl border border-line p-3 text-[13px]">
+              <div key={s.key} className="rounded-xl border border-line p-3 text-[14px]">
                 <div className="mb-1 flex items-center gap-2 font-medium">{s.name}<Badge tone={STATUS[s.status]?.tone ?? "neutral"}>{STATUS[s.status]?.label ?? s.status}</Badge></div>
                 <dl className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-0.5 text-xs text-ink-2">
                   <dt className="text-ink-3">範圍</dt><dd>{s.coverage}</dd>
@@ -159,7 +159,7 @@ export function SettingsView() {
 
       <Card title="指標定義" subtitle="所有指標的計算公式、適用期間與缺失值處理方式">
         <div className="max-h-[520px] overflow-auto">
-          <table className="w-full border-collapse text-[13px]">
+          <table className="w-full border-collapse text-[14px]">
             <thead><tr><Th>代碼</Th><Th>名稱</Th><Th>分類</Th><Th>公式</Th><Th>期間</Th><Th>缺失值處理</Th></tr></thead>
             <tbody>
               {metrics.map((m) => (
@@ -221,7 +221,7 @@ function DataSourceCard() {
 
   return (
     <Card title="分析資料來源" subtitle="一次只分析一種資料來源，模擬資料與真實資料不會混在同一個比較基準中。">
-      <div className="space-y-4 text-[13px]">
+      <div className="space-y-4 text-[14px]">
         <div className="grid gap-2 sm:grid-cols-2">
           {sources.map((s) => (
             <div key={s.key} className={cn("flex items-center justify-between rounded-xl border px-3 py-2.5", s.key === active ? "border-accent bg-accent-soft/40" : "border-line")}>
@@ -246,7 +246,7 @@ function DataSourceCard() {
             <Button variant="primary" onClick={startImport} disabled={running}>{running ? "匯入中…" : "開始匯入"}</Button>
           </div>
           {(running || job.progress.length > 0) && (
-            <div className="mt-2 max-h-40 overflow-auto rounded-lg bg-well p-2 font-mono text-[11px] text-ink-2">
+            <div className="mt-2 max-h-40 overflow-auto rounded-lg bg-well p-2 font-mono text-[12px] text-ink-2">
               {job.progress.map((l, i) => <div key={i}>{l}</div>)}
               {running && <div className="text-ink-3">下載中…</div>}
             </div>
@@ -264,7 +264,7 @@ function AppearanceCard() {
   const { theme, setTheme, palette, setPalette } = useAppearance();
   return (
     <Card title="外觀" subtitle="主題與配色只存在這台裝置的瀏覽器。圖表資料色固定使用色盲友善配色，不隨配色改變。">
-      <div className="flex flex-wrap items-center gap-6 text-[13px]">
+      <div className="flex flex-wrap items-center gap-6 text-[14px]">
         <div className="flex items-center gap-3">
           <span className="text-ink-2">主題</span>
           <Tabs value={theme} onChange={setTheme} items={[{ value: "light" as const, label: "淺色" }, { value: "dark" as const, label: "深色" }]} />

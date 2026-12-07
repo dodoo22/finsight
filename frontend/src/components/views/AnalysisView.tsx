@@ -75,7 +75,7 @@ export function AnalysisView() {
                   </div>
                 ))}
               </div>
-              <p className="mt-3 text-[11px] leading-relaxed text-ink-3">
+              <p className="mt-3 text-[12px] leading-relaxed text-ink-3">
                 完全符合＝硬性與軟性條件皆達標；部分符合＝硬性通過、軟性未全達標；資料不足＝無硬性條件不通過但有項目無法判斷；
                 不符合＝硬性條件未通過。評分只計入有資料的軟性條件（無軟性條件時為硬性條件通過比例）。
               </p>
@@ -101,7 +101,7 @@ export function AnalysisView() {
           </div>
           <ResultsTable rows={r.results} watchlist={watchSet} onWatchChange={watch.reload}
             strategyParam={r.strategy_id ? `?strategy=${r.strategy_id}` : undefined} />
-          <p className="mt-3 text-[11px] text-ink-3">本結果依您設定的條件由程式計算，僅供研究參考，不構成任何投資建議。</p>
+          <p className="mt-3 text-[12px] text-ink-3">本結果依您設定的條件由程式計算，僅供研究參考，不構成任何投資建議。</p>
         </>
       )}
     </div>

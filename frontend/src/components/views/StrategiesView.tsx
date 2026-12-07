@@ -59,7 +59,7 @@ export function StrategiesView() {
                     <Badge tone="outline">{CATEGORY[s.category] ?? s.category}</Badge>
                     <Badge tone="neutral">v{s.version}</Badge>
                   </div>
-                  <p className="mt-1 text-[13px] text-ink-2">{s.description || "（無描述）"}</p>
+                  <p className="mt-1 text-[14px] text-ink-2">{s.description || "（無描述）"}</p>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-3">
                     <span>{s.condition_count} 項條件</span>
                     <span>適用產業：{s.industries.length ? s.industries.join("、") : "全部"}</span>

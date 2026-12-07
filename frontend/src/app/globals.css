@@ -7,6 +7,10 @@
 @theme {
   --font-sans: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
 
+  /* type scale: one step larger than Tailwind's xs for CJK legibility */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+
   /* surfaces — default palette「極簡白」: black / grey / white on a white page, neutral grey glow */
   --color-page: #ffffff;
   --color-surface: #ffffff;       /* solid float: menus, inputs, sticky headers */
@@ -23,8 +27,8 @@
 
   /* ink */
   --color-ink: #121212;
-  --color-ink-2: #4f4f4c;
-  --color-ink-3: #636360;
+  --color-ink-2: #3f3f3d;
+  --color-ink-3: #5a5a57;
 
   /* brand */
   --color-accent: #121212;
@@ -160,9 +164,10 @@ body {
   background: var(--color-page);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
-  line-height: 1.45;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
 }
 ::selection { background: var(--color-tile-sky); color: #14202a; }

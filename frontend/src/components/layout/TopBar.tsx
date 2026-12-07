@@ -38,12 +38,12 @@ function NavPills({ id }: { id: string }) {
           const on = href === "/" ? pathname === "/" : pathname.startsWith(href) || (href === "/strategies" && pathname.startsWith("/strategies"));
           return (
             <Link key={href} href={href} aria-current={on ? "page" : undefined}
-              className={cn("relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-[13.5px] font-semibold transition-colors",
+              className={cn("relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-[14.5px] font-semibold transition-colors",
                 on ? "text-on-pill" : "text-ink-2 hover:bg-well hover:text-ink")}>
               {on && <motion.span layoutId={`nav-pill-${id}`} className="absolute inset-0 rounded-full bg-pill" transition={{ duration: 0.55, ease: EXPO }} />}
               <span className="relative z-[1]">{label}</span>
               {href === "/compare" && codes.length > 0 && (
-                <span className={cn("relative z-[1] min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-4",
+                <span className={cn("relative z-[1] min-w-5 rounded-full px-1.5 text-center text-[12px] font-bold leading-4",
                   on ? "bg-white/20" : "bg-well text-ink")}>{codes.length}</span>
               )}
             </Link>

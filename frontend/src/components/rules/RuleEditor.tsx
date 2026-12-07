@@ -200,7 +200,7 @@ function StatChip({ id, ctx }: { id: string; ctx: Ctx }) {
   const s = ctx.stats?.[id];
   if (!s) return null;
   return (
-    <span className="tabular text-[11px] text-ink-3" title="單獨套用此條件時（以策略適用範圍計）的符合 / 未符合 / 資料不足家數">
+    <span className="tabular text-[12px] text-ink-3" title="單獨套用此條件時（以策略適用範圍計）的符合 / 未符合 / 資料不足家數">
       <span className="text-good-ink">{s.pass}</span> / <span className="text-bad-ink">{s.fail}</span>
       {s.missing > 0 && <> / <span className="text-warn-ink">{s.missing}</span></>}
     </span>
@@ -252,9 +252,9 @@ function ConditionView({ cond, ctx }: { cond: Condition; ctx: Ctx }) {
         </div>
       </div>
       {cond.label && <div className="mt-1 text-xs text-ink-2">{cond.label}</div>}
-      {cond.note && <div className="mt-0.5 text-[11px] text-ink-3">AI 說明：{cond.note}</div>}
+      {cond.note && <div className="mt-0.5 text-[12px] text-ink-3">AI 說明：{cond.note}</div>}
       {myIssues.map((i, k) => (
-        <div key={k} className={cn("mt-1 text-[11px]", i.level === "error" ? "text-bad-ink" : "text-warn-ink")}>
+        <div key={k} className={cn("mt-1 text-[12px]", i.level === "error" ? "text-bad-ink" : "text-warn-ink")}>
           {i.level === "error" ? "錯誤" : "注意"}：{i.message}
         </div>
       ))}
@@ -286,7 +286,7 @@ function ConditionView({ cond, ctx }: { cond: Condition; ctx: Ctx }) {
             </Labeled>
           )}
           {cond.left.type === "metric" && byKey[cond.left.metric] && (
-            <div className="md:col-span-3 flex items-start gap-1.5 rounded-lg bg-well px-2 py-1.5 text-[11px] text-ink-2">
+            <div className="md:col-span-3 flex items-start gap-1.5 rounded-lg bg-well px-2 py-1.5 text-[12px] text-ink-2">
               <FunctionSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" />
               <span>{byKey[cond.left.metric].name}：{byKey[cond.left.metric].formula}。{byKey[cond.left.metric].missing_rule}</span>
             </div>
@@ -323,7 +323,7 @@ function TrendEditor({ cond, onChange }: { cond: TrendCondition; onChange: (c: T
 }
 
 function Labeled({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="flex flex-col gap-1"><span className="text-[11px] text-ink-3">{label}</span>{children}</label>;
+  return <label className="flex flex-col gap-1"><span className="text-[12px] text-ink-3">{label}</span>{children}</label>;
 }
 
 export function UniverseEditor({ definition, onChange }: { definition: StrategyDefinition; onChange: (d: StrategyDefinition) => void }) {
@@ -334,7 +334,7 @@ export function UniverseEditor({ definition, onChange }: { definition: StrategyD
   return (
     <div className="space-y-3 text-xs">
       <div>
-        <div className="mb-1 text-[11px] text-ink-3">適用產業（未選 = 全部）</div>
+        <div className="mb-1 text-[12px] text-ink-3">適用產業（未選 = 全部）</div>
         <div className="flex flex-wrap gap-1">
           {(dataset?.industries ?? []).map((ind) => (
             <button key={ind} onClick={() => onChange({ ...definition, universe: { ...u, industries: toggle(u.industries, ind) } })}
@@ -346,7 +346,7 @@ export function UniverseEditor({ definition, onChange }: { definition: StrategyD
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] text-ink-3">市場</span>
+          <span className="text-[12px] text-ink-3">市場</span>
           {(["上市", "上櫃"] as const).map((m) => (
             <label key={m} className="flex items-center gap-1">
               <input type="checkbox" checked={u.markets.length === 0 || u.markets.includes(m)}
@@ -359,7 +359,7 @@ export function UniverseEditor({ definition, onChange }: { definition: StrategyD
           ))}
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-[11px] text-ink-3">軟性評分</span>
+          <span className="text-[12px] text-ink-3">軟性評分</span>
           <Select value={sc.soft_mode} className="h-7 text-xs" onChange={(e) => onChange({ ...definition, scoring: { ...sc, soft_mode: e.target.value as "linear" } })}>
             <option value="linear">線性（依差距給部分分數）</option>
             <option value="binary">二元（達標才得分）</option>

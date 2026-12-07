@@ -76,7 +76,7 @@ export function CompareView() {
             {codes.map((c) => {
               const co = data?.companies.find((x) => x.code === c);
               return (
-                <span key={c} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-glass-2 px-2 py-1 text-[13px]">
+                <span key={c} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-glass-2 px-2 py-1 text-[14px]">
                   <span className="tabular text-ink-3">{c}</span>{co?.name}
                   <button onClick={() => toggle(c)} className="text-ink-3 hover:text-ink"><X className="h-3 w-3" /></button>
                 </span>
@@ -89,14 +89,14 @@ export function CompareView() {
             <div className="space-y-4">
               <Card title="比較摘要" subtitle={data.summary.label}
                 actions={dataset?.ai.enabled && !ai && <Button size="sm" onClick={() => setAi(true)}><Sparkles className="h-3 w-3" />AI 比較摘要</Button>}>
-                <p className="whitespace-pre-line text-[13px] leading-relaxed">{data.summary.text}</p>
-                <p className="mt-2 text-[11px] text-ink-3">摘要依計算結果說明取捨，不提供買賣建議。</p>
+                <p className="whitespace-pre-line text-[14px] leading-relaxed">{data.summary.text}</p>
+                <p className="mt-2 text-[12px] text-ink-3">摘要依計算結果說明取捨，不提供買賣建議。</p>
               </Card>
 
               {data.strategy && (
                 <Card title={`個人化條件符合程度：${data.strategy.name}`}>
                   <div className="overflow-x-auto">
-                    <table className="w-full border-collapse text-[13px]">
+                    <table className="w-full border-collapse text-[14px]">
                       <thead><tr><Th>條件</Th>{data.companies.map((c) => <Th key={c.code} className="text-center">{c.name}</Th>)}</tr></thead>
                       <tbody>
                         <tr><Td className="font-medium">判定／評分</Td>{data.companies.map((c) => (
@@ -116,12 +116,12 @@ export function CompareView() {
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
                 <Card title="財務指標比較" subtitle={`FY${data.latest_annual}・▲ 標示該列較佳者（依指標方向）`}>
                   <div className="max-h-[560px] overflow-auto">
-                    <table className="w-full border-collapse text-[13px]">
+                    <table className="w-full border-collapse text-[14px]">
                       <thead><tr><Th>指標</Th>{data.companies.map((c) => <Th key={c.code} className="text-right">{c.name}</Th>)}</tr></thead>
                       <tbody>
                         {GROUPS.map((g) => (
                           <Fragment key={g.title}>
-                            <tr><td colSpan={data.companies.length + 1} className="bg-well px-3 py-1 text-[11px] font-semibold text-ink-3">{g.title}</td></tr>
+                            <tr><td colSpan={data.companies.length + 1} className="bg-well px-3 py-1 text-[12px] font-semibold text-ink-3">{g.title}</td></tr>
                             {g.keys.map((k) => {
                               const b = best(k);
                               const def = data.metric_defs[k];
@@ -153,7 +153,7 @@ export function CompareView() {
                         const strong = c.radar.filter((r) => (r.industry_rank_pct ?? 0) >= 70).map((r) => r.name);
                         return (
                           <li key={c.code} className="text-xs">
-                            <div className="mb-1 text-[13px] font-medium">{c.name}<span className="ml-1 text-ink-3">{c.industry}</span></div>
+                            <div className="mb-1 text-[14px] font-medium">{c.name}<span className="ml-1 text-ink-3">{c.industry}</span></div>
                             <div className="text-ink-2">同業前 30%：{strong.length ? strong.join("、") : "無"}</div>
                             <div className="mt-1 flex flex-wrap gap-1">
                               {c.risk_flags.length === 0 ? <span className="text-ink-3">未偵測到風險訊號</span> : c.risk_flags.map((f) => <RiskBadge key={f.code} level={f.level}>{f.message}</RiskBadge>)}

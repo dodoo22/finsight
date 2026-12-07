@@ -51,31 +51,31 @@ export function DashboardView() {
                 ))}
               </div>
               {lr.top.length === 0 ? <Empty>沒有企業通過硬性條件。可在策略編輯器查看條件影響分析與調整建議。</Empty> : (
-                <table className="w-full text-[13px]">
-                  <thead><tr className="text-left text-[11px] text-ink-3"><th className="py-1.5 font-medium">公司</th><th className="font-medium">產業</th><th className="font-medium">判定</th><th className="text-right font-medium">評分</th><th className="text-right font-medium">條件符合率</th></tr></thead>
+                <div className="-mx-1 overflow-x-auto px-1"><table className="w-full whitespace-nowrap text-[14px]">
+                  <thead><tr className="text-left text-[12px] text-ink-3"><th className="py-2 pr-3 font-medium">公司</th><th className="hidden pr-3 font-medium sm:table-cell">產業</th><th className="font-medium">判定</th><th className="pl-3 text-right font-medium">評分</th><th className="pl-3 text-right font-medium">條件符合率</th></tr></thead>
                   <tbody>
                     {lr.top.map((t) => (
                       <tr key={t.code} className="border-t border-line">
-                        <td className="py-1.5"><Link className="hover:text-accent" href={`/companies/${t.code}`}><span className="tabular text-ink-3">{t.code}</span> {t.name}</Link></td>
-                        <td className="text-ink-2">{t.industry}</td>
+                        <td className="py-2 pr-3"><Link className="hover:text-accent" href={`/companies/${t.code}`}><span className="tabular text-ink-3">{t.code}</span> {t.name}</Link></td>
+                        <td className="hidden pr-3 text-ink-2 sm:table-cell">{t.industry}</td>
                         <td><StatusBadge status={t.classification} /></td>
-                        <td className="tabular text-right font-medium">{t.score?.toFixed(1) ?? "—"}</td>
-                        <td className="tabular text-right">{t.match_ratio === null ? "—" : `${(t.match_ratio * 100).toFixed(0)}%`}</td>
+                        <td className="tabular pl-3 text-right font-medium">{t.score?.toFixed(1) ?? "—"}</td>
+                        <td className="tabular pl-3 text-right">{t.match_ratio === null ? "—" : `${(t.match_ratio * 100).toFixed(0)}%`}</td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </>
           )}
         </Card>
 
         <Card title="快速建立分析策略">
-          <p className="mb-3 text-[13px] text-ink-2">用一句話描述您的準則，系統會轉換成可編輯的條件，經您確認後執行。</p>
+          <p className="mb-3 text-[14px] text-ink-2">用一句話描述您的準則，系統會轉換成可編輯的條件，經您確認後執行。</p>
           <div className="space-y-1.5">
-            <Link href="/builder" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[13px] hover:bg-well"><Sparkles className="h-4 w-4 text-accent" />以自然語言描述</Link>
-            <Link href="/builder" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[13px] hover:bg-well"><Plus className="h-4 w-4 text-ink-3" />從空白條件開始</Link>
-            <Link href="/strategies" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[13px] hover:bg-well"><ArrowRight className="h-4 w-4 text-ink-3" />複製範例策略修改</Link>
+            <Link href="/builder" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[14px] hover:bg-well"><Sparkles className="h-4 w-4 text-accent" />以自然語言描述</Link>
+            <Link href="/builder" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[14px] hover:bg-well"><Plus className="h-4 w-4 text-ink-3" />從空白條件開始</Link>
+            <Link href="/strategies" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[14px] hover:bg-well"><ArrowRight className="h-4 w-4 text-ink-3" />複製範例策略修改</Link>
           </div>
         </Card>
 
@@ -84,7 +84,7 @@ export function DashboardView() {
             {data.strategies.slice(0, 6).map((s) => (
               <li key={s.id} className="flex items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <Link href={`/strategies/${s.id}`} className="text-[13px] font-medium hover:text-accent">{s.name}</Link>
+                  <Link href={`/strategies/${s.id}`} className="text-[14px] font-medium hover:text-accent">{s.name}</Link>
                   <p className="truncate text-xs text-ink-3">{s.description}</p>
                 </div>
                 <Badge tone="outline">v{s.version}</Badge>
@@ -100,7 +100,7 @@ export function DashboardView() {
           {data.watchlist.length === 0 ? <Empty>尚未收藏企業</Empty> : (
             <ul className="divide-y divide-line">
               {data.watchlist.map((w) => (
-                <li key={w.code} className="flex items-center justify-between py-1.5 text-[13px]">
+                <li key={w.code} className="flex items-center justify-between py-1.5 text-[14px]">
                   <Link href={`/companies/${w.code}`} className="hover:text-accent"><span className="tabular text-ink-3">{w.code}</span> {w.name}</Link>
                   <span className="tabular text-xs text-ink-2">ROE {fmt(w.key_metrics.roe, "percent")}</span>
                 </li>
@@ -111,7 +111,7 @@ export function DashboardView() {
 
         <Card className="lg:col-span-3" title="最近分析紀錄" actions={<Link href="/history"><Button size="sm" variant="ghost">全部</Button></Link>}>
           {data.recent_runs.length === 0 ? <Empty>尚無分析紀錄</Empty> : (
-            <table className="w-full text-[13px]">
+            <table className="w-full text-[14px]">
               <tbody>
                 {data.recent_runs.map((r) => (
                   <tr key={r.id} className="border-t border-line first:border-t-0">

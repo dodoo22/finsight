@@ -61,7 +61,7 @@ export function ExploreView() {
       {error && <ErrorBox>{error}</ErrorBox>}
       {!data ? <Loading /> : (
         <div className="max-h-[calc(100vh-190px)] overflow-auto rounded-2xl border border-line bg-glass-2">
-          <table className="w-full border-collapse text-[13px]">
+          <table className="w-full border-collapse text-[14px]">
             <thead><tr>
               <Th onClick={() => ts("code")} sorted={sd("code")}>公司</Th><Th>產業</Th>
               {COLS.map((c) => <Th key={c.key} className="text-right" onClick={() => ts(c.key)} sorted={sd(c.key)}>{c.label}</Th>)}

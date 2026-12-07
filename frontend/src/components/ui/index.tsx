@@ -27,7 +27,7 @@ export function Button({ variant = "secondary", size = "md", className, loading,
       disabled={rest.disabled || loading}
       className={cn(
         "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45",
-        size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-4 text-[13px]",
+        size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-4 text-[14px]",
         variant === "primary" && "bg-pill text-on-pill hover:bg-[color-mix(in_srgb,var(--color-pill)_84%,var(--color-accent))]",
         variant === "secondary" && "bg-glass-2 text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-glass-3",
         variant === "ghost" && "bg-transparent text-ink-2 hover:bg-well hover:text-ink",
@@ -69,7 +69,7 @@ export function Badge({ children, tone = "neutral", className }:
   { children: ReactNode; tone?: "neutral" | "accent" | "good" | "bad" | "warn" | "outline"; className?: string }) {
   return (
     <span className={cn(
-      "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4",
+      "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-semibold leading-[18px]",
       tone === "neutral" && "bg-well text-ink-2",
       tone === "outline" && "text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)]",
       tone === "accent" && "bg-accent-soft text-accent-ink",
@@ -103,7 +103,7 @@ export function RiskBadge({ level, children }: { level: string; children: ReactN
   );
 }
 
-const FIELD = "rounded-xl bg-glass-2 text-[13px] text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] outline-none transition-shadow placeholder:text-ink-3 focus:shadow-[inset_0_0_0_1.5px_var(--color-ink)] disabled:opacity-60";
+const FIELD = "rounded-xl bg-glass-2 text-[14px] text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] outline-none transition-shadow placeholder:text-ink-3 focus:shadow-[inset_0_0_0_1.5px_var(--color-ink)] disabled:opacity-60";
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cn("h-9 px-3", FIELD, props.className)} />;
@@ -120,9 +120,9 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
 export function Field({ label, children, hint, className }: { label: string; children: ReactNode; hint?: string; className?: string }) {
   return (
     <label className={cn("flex flex-col gap-1", className)}>
-      <span className="text-[11px] font-semibold text-ink-3">{label}</span>
+      <span className="text-[12px] font-semibold text-ink-3">{label}</span>
       {children}
-      {hint && <span className="text-[11px] text-ink-3">{hint}</span>}
+      {hint && <span className="text-[12px] text-ink-3">{hint}</span>}
     </label>
   );
 }
@@ -138,7 +138,7 @@ export function Tabs<T extends string>({ value, onChange, items, small }:
         return (
           <button key={it.value} type="button" aria-pressed={on} onClick={() => onChange(it.value)}
             className={cn("relative whitespace-nowrap rounded-full font-semibold transition-colors",
-              small ? "h-7 px-3 text-xs" : "h-8 px-3.5 text-[12.5px]", on ? "text-ink" : "text-ink-3 hover:text-ink")}>
+              small ? "h-7 px-3 text-xs" : "h-8 px-3.5 text-[13.5px]", on ? "text-ink" : "text-ink-3 hover:text-ink")}>
             {on && (
               <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-full bg-glass-3 shadow-[0_2px_8px_rgb(20_40_56/0.1)]"
                 transition={{ duration: 0.5, ease: EXPO }} />
@@ -183,7 +183,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
       <div className="min-w-0">
         <RiseTitle text={title} />
         {description && (
-          <motion.div className="mt-1.5 text-[13px] text-ink-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.25 }}>
+          <motion.div className="mt-1.5 text-[14px] text-ink-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.25 }}>
             {description}
           </motion.div>
         )}
@@ -220,7 +220,7 @@ export function Stat({ label, value, sub, tone, i = 0, icon }:
       transition={{ duration: 0.6, ease: SETTLE, delay: 0.15 + i * 0.07 }}
       whileHover={{ y: -3, transition: { duration: 0.45, ease: SETTLE } }}
     >
-      <div className={cn("flex items-center gap-1.5 text-[12.5px] font-semibold", tone ? "tile-sub" : "text-ink-2")}>{icon}{label}</div>
+      <div className={cn("flex items-center gap-1.5 text-[13.5px] font-semibold", tone ? "tile-sub" : "text-ink-2")}>{icon}{label}</div>
       <div className="mt-2 text-[28px] font-semibold leading-none tracking-[-0.025em]">
         {typeof value === "number" ? <Count value={value} /> : value}
       </div>
@@ -230,15 +230,15 @@ export function Stat({ label, value, sub, tone, i = 0, icon }:
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl border border-dashed border-line-strong px-4 py-10 text-center text-[13px] text-ink-3">{children}</div>;
+  return <div className="rounded-2xl border border-dashed border-line-strong px-4 py-10 text-center text-[14px] text-ink-3">{children}</div>;
 }
 
 export function Loading({ label = "載入中…" }: { label?: string }) {
-  return <div className="flex items-center gap-2 px-1 py-6 text-[13px] text-ink-3"><Loader2 className="h-4 w-4 animate-spin" />{label}</div>;
+  return <div className="flex items-center gap-2 px-1 py-6 text-[14px] text-ink-3"><Loader2 className="h-4 w-4 animate-spin" />{label}</div>;
 }
 
 export function ErrorBox({ children }: { children: ReactNode }) {
-  return <div className="rounded-xl bg-bad-soft px-3.5 py-2.5 text-[13px] text-bad-ink">{children}</div>;
+  return <div className="rounded-xl bg-bad-soft px-3.5 py-2.5 text-[14px] text-bad-ink">{children}</div>;
 }
 
 export function SimNotice({ className }: { className?: string }) {
@@ -253,7 +253,7 @@ export function Th({ children, className, onClick, sorted }:
   { children?: ReactNode; className?: string; onClick?: () => void; sorted?: "asc" | "desc" | null }) {
   return (
     <th onClick={onClick}
-      className={cn("sticky top-0 z-10 whitespace-nowrap border-b border-line bg-surface/90 px-3 py-2.5 text-left text-[11px] font-semibold text-ink-3 backdrop-blur",
+      className={cn("sticky top-0 z-10 whitespace-nowrap border-b border-line bg-surface/90 px-3 py-3 text-left text-[12.5px] font-semibold text-ink-3 backdrop-blur",
         onClick && "cursor-pointer select-none hover:text-ink", className)}>
       {children}{sorted === "asc" ? " ↑" : sorted === "desc" ? " ↓" : ""}
     </th>
@@ -261,5 +261,5 @@ export function Th({ children, className, onClick, sorted }:
 }
 
 export function Td({ children, className, ...rest }: { children?: ReactNode; className?: string; colSpan?: number }) {
-  return <td {...rest} className={cn("border-b border-line px-3 py-2.5 align-middle", className)}>{children}</td>;
+  return <td {...rest} className={cn("border-b border-line px-3 py-3 align-middle", className)}>{children}</td>;
 }

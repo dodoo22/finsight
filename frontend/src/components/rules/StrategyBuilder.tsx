@@ -120,7 +120,7 @@ export function StrategyBuilder({ initial }: { initial?: StrategySummary }) {
           <div className="mt-3 space-y-1">
             {preview.validation.errors.filter((e) => !e.condition_id).map((e, i) => <ErrorBox key={i}>{e.message}</ErrorBox>)}
             {preview.validation.warnings.filter((w) => !w.condition_id).map((w, i) => (
-              <div key={i} className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn-ink">{w.message}</div>
+              <div key={i} className="rounded-xl bg-warn-soft px-3 py-2 text-[14px] text-warn-ink">{w.message}</div>
             ))}
           </div>
         )}
@@ -142,7 +142,7 @@ function ResultsPanel({ preview, loading, isSim }: { preview: ScreenResponse | n
   if (!preview?.counts) {
     return (
       <div className="mb-4">
-        <h3 className="mb-2 text-[13px] font-semibold">即時篩選結果</h3>
+        <h3 className="mb-2 text-[14px] font-semibold">即時篩選結果</h3>
         <p className="text-xs text-ink-3">{loading ? "計算中…" : "新增條件後，這裡會即時顯示符合的企業數量。"}</p>
       </div>
     );
@@ -152,13 +152,13 @@ function ResultsPanel({ preview, loading, isSim }: { preview: ScreenResponse | n
   return (
     <div className="mb-5">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-[13px] font-semibold">即時篩選結果</h3>
-        <span className="text-[11px] text-ink-3">{loading ? "更新中…" : `範圍 ${preview.universe_size} 家${isSim ? "（模擬資料）" : ""}`}</span>
+        <h3 className="text-[14px] font-semibold">即時篩選結果</h3>
+        <span className="text-[12px] text-ink-3">{loading ? "更新中…" : `範圍 ${preview.universe_size} 家${isSim ? "（模擬資料）" : ""}`}</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
         {([["full", "完全符合"], ["partial", "部分符合"], ["insufficient", "資料不足"], ["fail", "不符合"]] as const).map(([k, label]) => (
           <div key={k} className="rounded-xl border border-line px-3 py-2">
-            <div className="flex items-center gap-1 text-[11px] text-ink-3"><StatusBadge status={k} compact />{label}</div>
+            <div className="flex items-center gap-1 text-[12px] text-ink-3"><StatusBadge status={k} compact />{label}</div>
             <div className="tabular mt-0.5 text-xl font-semibold">{c[k]}</div>
           </div>
         ))}
@@ -187,7 +187,7 @@ function ImpactPanel({ diag, onApply }: { diag: Diagnostics | null; onApply: (s:
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="mb-2 text-[13px] font-semibold">條件影響分析</h3>
+        <h3 className="mb-2 text-[14px] font-semibold">條件影響分析</h3>
         <ul className="space-y-2">
           {diag.individual.map((x) => {
             const loo = diag.leave_one_out.find((l) => l.id === x.id);
@@ -195,7 +195,7 @@ function ImpactPanel({ diag, onApply }: { diag: Diagnostics | null; onApply: (s:
               <li key={x.id} className="text-xs">
                 <div className="flex justify-between gap-2"><span className="truncate text-ink-2">{x.label}</span><span className="tabular text-ink-3">{x.pass}/{max}</span></div>
                 <MeterBar value={x.pass} max={max} />
-                {loo && loo.added > 0 && <div className="mt-0.5 text-[11px] text-ink-3">移除此條件可增加 {loo.added} 家符合</div>}
+                {loo && loo.added > 0 && <div className="mt-0.5 text-[12px] text-ink-3">移除此條件可增加 {loo.added} 家符合</div>}
               </li>
             );
           })}
@@ -209,20 +209,20 @@ function ImpactPanel({ diag, onApply }: { diag: Diagnostics | null; onApply: (s:
       )}
       {diag.suggestions.length > 0 && (
         <div>
-          <h3 className="mb-1 flex items-center gap-1 text-[13px] font-semibold"><Lightbulb className="h-3.5 w-3.5 text-ink-3" />
+          <h3 className="mb-1 flex items-center gap-1 text-[14px] font-semibold"><Lightbulb className="h-3.5 w-3.5 text-ink-3" />
             {diag.pass_count === 0 ? "目前沒有企業通過所有硬性條件，可考慮：" : "條件調整建議"}</h3>
-          <p className="mb-2 text-[11px] text-ink-3">{diag.note}</p>
+          <p className="mb-2 text-[12px] text-ink-3">{diag.note}</p>
           <ul className="space-y-1.5">
             {diag.suggestions.slice(0, 8).map((s, i) => (
               <li key={i} className={cn("rounded-xl border px-2.5 py-2 text-xs", pending === s ? "border-accent bg-accent-soft/40" : "border-line")}>
                 <div className="text-ink">{s.description}</div>
-                <div className="mt-1 flex items-center justify-between text-[11px] text-ink-3">
+                <div className="mt-1 flex items-center justify-between text-[12px] text-ink-3">
                   <span className="tabular">通過硬性條件 {s.before_count} <ArrowRight className="inline h-3 w-3" /> {s.after_count} 家（+{s.added.length}）</span>
                   {pending !== s && <Button size="sm" variant="ghost" onClick={() => setPending(s)}>檢視</Button>}
                 </div>
                 {pending === s && (
                   <div className="mt-2 border-t border-line pt-2">
-                    <div className="mb-1 text-[11px] text-ink-3">將新增：</div>
+                    <div className="mb-1 text-[12px] text-ink-3">將新增：</div>
                     <div className="mb-2 flex flex-wrap gap-1">
                       {s.added.slice(0, 12).map((a) => <Badge key={a.code} tone="neutral">{a.code} {a.name}</Badge>)}
                       {s.added.length > 12 && <Badge tone="neutral">…等 {s.added.length} 家</Badge>}
@@ -278,8 +278,8 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
   return (
     <div className="pane flex min-h-0 flex-col overflow-hidden">
       <div className="border-b border-line px-4 py-3">
-        <div className="flex items-center gap-2 text-[13px] font-semibold"><Sparkles className="h-4 w-4 text-accent" />以自然語言描述準則</div>
-        <p className="mt-1 text-[11px] text-ink-3">
+        <div className="flex items-center gap-2 text-[14px] font-semibold"><Sparkles className="h-4 w-4 text-accent" />以自然語言描述準則</div>
+        <p className="mt-1 text-[12px] text-ink-3">
           {dataset?.ai.enabled
             ? `由 ${dataset.ai.model} 理解需求並產生條件草稿；AI 不計算任何數字，所有條件需您確認後才會加入。`
             : "示範模式：未設定 Claude API Key，使用關鍵字規則解析（非 AI），僅支援常見句型。"}
@@ -296,16 +296,16 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
           </div>
         )}
         {msgs.map((m, i) => m.role === "user" ? (
-          <div key={i} className="ml-6 rounded-2xl rounded-br-md bg-pill px-3.5 py-2.5 text-[13px] text-on-pill">{m.text}</div>
+          <div key={i} className="ml-6 rounded-2xl rounded-br-md bg-pill px-3.5 py-2.5 text-[14px] text-on-pill">{m.text}</div>
         ) : (
-          <div key={i} className="space-y-2 rounded-xl border border-line px-3 py-2 text-[13px]">
+          <div key={i} className="space-y-2 rounded-xl border border-line px-3 py-2 text-[14px]">
             <div className="flex items-center gap-1.5">
               <Badge tone={m.parse?.mode === "llm" ? "accent" : "warn"}>{m.parse?.mode === "llm" ? `AI · ${m.parse.model}` : "示範模式（非 AI）"}</Badge>
             </div>
             <p className="text-ink-2">{m.text}</p>
             {m.parse && m.parse.nodes.length > 0 && (
               <div className="rounded-lg bg-well p-2">
-                <div className="mb-1 text-[11px] font-medium text-ink-3">建議條件（尚未套用）</div>
+                <div className="mb-1 text-[12px] font-medium text-ink-3">建議條件（尚未套用）</div>
                 <ul className="space-y-0.5 text-xs">
                   {m.parse.nodes.map((n) => <li key={n.id}>• {describeNode(n)}</li>)}
                 </ul>
@@ -313,7 +313,7 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
                   <Button size="sm" variant="primary" className="mt-2" onClick={() => { onAddNodes(m.parse!.nodes, m.parse!.root_logic); markApplied(i, "main"); }}>
                     <Check className="h-3 w-3" />確認加入 {m.parse.nodes.length} 項條件
                   </Button>
-                ) : <div className="mt-2 text-[11px] text-good-ink">已加入編輯器，可在中間欄修改</div>}
+                ) : <div className="mt-2 text-[12px] text-good-ink">已加入編輯器，可在中間欄修改</div>}
               </div>
             )}
             {m.parse?.clarifications.map((q) => (
@@ -325,17 +325,17 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
                       onClick={() => { onAddNodes(o.nodes); markApplied(i, q.id); logEvent("clarification_answered", { question: q.question, option: o.label }); }}
                       className="block w-full rounded-lg border border-line bg-glass-2 px-2 py-1.5 text-left text-xs hover:border-accent disabled:opacity-50">
                       <div className="font-medium text-ink">{o.label}</div>
-                      <div className="text-[11px] text-ink-3">{o.description}</div>
+                      <div className="text-[12px] text-ink-3">{o.description}</div>
                     </button>
                   ))}
                 </div>
-                {m.applied?.has(q.id) && <div className="mt-1 text-[11px] text-good-ink">已套用您的選擇</div>}
+                {m.applied?.has(q.id) && <div className="mt-1 text-[12px] text-good-ink">已套用您的選擇</div>}
               </div>
             ))}
             {m.parse && m.parse.unsupported.length > 0 && (
-              <div className="text-[11px] text-warn-ink">{m.parse.unsupported.map((u, k) => <p key={k}>• {u}</p>)}</div>
+              <div className="text-[12px] text-warn-ink">{m.parse.unsupported.map((u, k) => <p key={k}>• {u}</p>)}</div>
             )}
-            {m.parse && <p className="text-[11px] text-ink-3">{m.parse.notice}</p>}
+            {m.parse && <p className="text-[12px] text-ink-3">{m.parse.notice}</p>}
           </div>
         ))}
         {busy && <p className="text-xs text-ink-3">解析中…</p>}
@@ -346,9 +346,9 @@ function AiPanel({ onAddNodes, onSuggestName }: { onAddNodes: (n: RuleNode[], ro
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
           placeholder="例如：ROE 大於 15%，近三年毛利率不能持續下降…"
-          className="w-full resize-none rounded-2xl bg-glass-2 px-3 py-2.5 text-[13px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] outline-none transition-shadow placeholder:text-ink-3 focus:shadow-[inset_0_0_0_1.5px_var(--color-ink)]" />
+          className="w-full resize-none rounded-2xl bg-glass-2 px-3 py-2.5 text-[14px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] outline-none transition-shadow placeholder:text-ink-3 focus:shadow-[inset_0_0_0_1.5px_var(--color-ink)]" />
         <div className="mt-1.5 flex items-center justify-between">
-          <span className="text-[11px] text-ink-3">⌘/Ctrl + Enter 送出</span>
+          <span className="text-[12px] text-ink-3">⌘/Ctrl + Enter 送出</span>
           <Button size="sm" variant="primary" onClick={send} loading={busy} disabled={!text.trim()}><CornerDownLeft className="h-3 w-3" />解析</Button>
         </div>
       </div>

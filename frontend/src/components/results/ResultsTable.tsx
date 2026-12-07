@@ -92,7 +92,7 @@ export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam }: 
         <span className="ml-auto text-xs text-ink-3">顯示 {shown.length} 家・點欄位標題排序</span>
       </div>
       <div className="max-h-[calc(100vh-260px)] overflow-auto">
-        <table className="w-full border-collapse text-[13px]">
+        <table className="w-full border-collapse text-[14px]">
           <thead>
             <tr>
               <Th className="w-8" />
@@ -123,16 +123,16 @@ export function ResultsTable({ rows, watchlist, onWatchChange, strategyParam }: 
                       <Link href={`/companies/${r.code}${strategyParam ?? ""}`} className="font-medium hover:text-accent">
                         <span className="tabular text-ink-3">{r.code}</span> {r.name}
                       </Link>
-                      <div className="text-[11px] text-ink-3">{r.industry}・{r.market}</div>
+                      <div className="text-[12px] text-ink-3">{r.industry}・{r.market}</div>
                     </Td>
                     <Td><StatusBadge status={r.classification} /></Td>
                     <Td className="tabular text-right">
                       <span className="font-semibold">{r.score?.toFixed(1) ?? "—"}</span>
-                      {r.low_confidence && <div className="text-[10px] text-warn-ink">可信度低</div>}
+                      {r.low_confidence && <div className="text-[11.5px] text-warn-ink">可信度低</div>}
                     </Td>
                     <Td className="tabular text-right">
                       {r.passed}/{r.total}
-                      {r.missing > 0 && <div className="text-[10px] text-warn-ink">{r.missing} 項資料不足</div>}
+                      {r.missing > 0 && <div className="text-[11.5px] text-warn-ink">{r.missing} 項資料不足</div>}
                     </Td>
                     {COLS.map((c) => <Td key={c.key} className="tabular text-right">{fmt(c.get(r), c.unit)}</Td>)}
                     <Td>

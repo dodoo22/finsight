@@ -26,7 +26,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   <TopBar />
                 </Suspense>
                 <main className="thin-scroll min-h-0 flex-1 overflow-y-auto">
-                  <Suspense fallback={<div className="p-6 text-[13px] text-ink-3">載入中…</div>}>{children}</Suspense>
+                  <Suspense fallback={<div className="p-6 text-[14px] text-ink-3">載入中…</div>}>{children}</Suspense>
                 </main>
               </div>
             </CompareProvider>
