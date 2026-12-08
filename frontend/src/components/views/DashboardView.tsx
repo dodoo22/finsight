@@ -36,7 +36,7 @@ export function DashboardView() {
         <Stat tone="mint" i={1} label="最新分析：完全符合" value={lr ? lr.counts.full : "—"} sub={lr ? `${lr.strategy_name}・部分符合 ${lr.counts.partial}` : "尚未執行分析"} />
         <Stat tone="lemon" i={2} label="收藏企業" value={data.watchlist.length} sub={<Link href="/watchlist" className="underline decoration-current/30 underline-offset-[3px] hover:decoration-current">查看收藏 →</Link>} />
         <Stat tone="coral" i={3} label="財務資料" value={`FY${ds.latest_annual}`}
-          sub={`${ds.company_count} 家・季資料至 ${ds.latest_quarter}・最近公告 ${ds.latest_announce_date ?? "—"}`} />
+          sub={`${ds.company_count.toLocaleString()} 家・季資料至 ${ds.latest_quarter}${ds.latest_announce_date ? `・最近公告 ${ds.latest_announce_date}` : ""}`} />
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">

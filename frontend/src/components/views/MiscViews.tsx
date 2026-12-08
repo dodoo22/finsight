@@ -191,6 +191,8 @@ interface SourcesInfo {
 function DataSourceCard() {
   const info = useApi<SourcesInfo>("/api/data/sources");
   const [codes, setCodes] = useState("");
+  const [industries, setIndustries] = useState<string[]>([]);
+  const catalog = useApi<{ industries: { industry: string; total: number; imported: number; cached: number }[]; total: number; imported: number; note: string }>("/api/data/finmind/catalog");
   const [err, setErr] = useState<string | null>(null);
   const running = !!info.data?.finmind.job.running;
   const { reload } = info;
@@ -214,7 +216,7 @@ function DataSourceCard() {
   const startImport = async () => {
     setErr(null);
     try {
-      await post("/api/data/finmind/import", { codes: codes.split(/[\s,，、]+/).filter(Boolean) });
+      await post("/api/data/finmind/import", { codes: codes.split(/[\s,，、]+/).filter(Boolean), industries });
       reload();
     } catch (e) { setErr(e instanceof ApiError ? e.message : String(e)); }
   };
@@ -239,12 +241,33 @@ function DataSourceCard() {
           <div className="mb-1 font-medium">從 FinMind 匯入真實財報</div>
           <p className="mb-2 text-xs text-ink-3">
             {finmind.token_configured ? "已設定 FINMIND_TOKEN。" : "未設定 FINMIND_TOKEN：可匯入，但每小時請求額度較低（每家公司約 5 次請求）。"}
-            留空則匯入預設 {finmind.default_codes.length} 家（各產業至少 3 家）。金融業財報格式不同，暫不支援。已下載的資料會快取在本機，重新匯入不會重複消耗額度。
+            代號與產業都留空則匯入預設 {finmind.default_codes.length} 家（各產業至少 3 家）。金融業財報格式不同，暫不支援。已下載的資料會快取在本機，重新匯入不會重複消耗額度。
           </p>
           <div className="flex gap-2">
             <Input value={codes} onChange={(e) => setCodes(e.target.value)} placeholder="股票代號，以空白或逗號分隔，例如 2330 2317 2454" className="flex-1" disabled={running} />
             <Button variant="primary" onClick={startImport} disabled={running}>{running ? "匯入中…" : "開始匯入"}</Button>
           </div>
+          <details className="mt-3">
+            <summary className="cursor-pointer text-[13px] text-ink-2">
+              或依產業匯入{industries.length > 0 && `（已選 ${industries.length} 個產業，共 ${catalog.data?.industries.filter((d) => industries.includes(d.industry)).reduce((a, d) => a + d.total, 0) ?? 0} 家）`}
+            </summary>
+            {catalog.error && <p className="mt-2 text-xs text-warn-ink">{catalog.error}</p>}
+            {catalog.data && (
+              <>
+                <p className="mt-2 text-xs text-ink-3">FinMind 清單共 {catalog.data.total} 家，已匯入 {catalog.data.imported} 家。{catalog.data.note}</p>
+                <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+                  {catalog.data.industries.map((d) => (
+                    <label key={d.industry} className="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] hover:bg-well">
+                      <input type="checkbox" disabled={running} checked={industries.includes(d.industry)}
+                        onChange={(e) => setIndustries(e.target.checked ? [...industries, d.industry] : industries.filter((x) => x !== d.industry))} />
+                      <span className="flex-1">{d.industry}</span>
+                      <span className="tabular text-xs text-ink-3">{d.imported}/{d.total} 已匯入・{d.cached} 已快取</span>
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
+          </details>
           {(running || job.progress.length > 0) && (
             <div className="mt-2 max-h-40 overflow-auto rounded-lg bg-well p-2 font-mono text-[12px] text-ink-2">
               {job.progress.map((l, i) => <div key={i}>{l}</div>)}

@@ -65,8 +65,9 @@ export function logEvent(event_type: string, payload: Record<string, unknown> = 
 
 // ---------------------------------------------------------------- appearance (theme + palette)
 export type Theme = "light" | "dark";
-export type Palette = "warm" | "pastel" | "mono" | "ocean" | "sage";
+export type Palette = "mist" | "warm" | "pastel" | "mono" | "ocean" | "sage";
 export const PALETTES: { id: Palette; label: string; swatch: [string, string, string] }[] = [
+  { id: "mist", label: "霧光", swatch: ["#4f93df", "#d2e5eb", "#ffffff"] },
   { id: "warm", label: "極簡白", swatch: ["#121212", "#e7e7e4", "#ffffff"] },
   { id: "pastel", label: "粉彩", swatch: ["#a9d2f1", "#a7e1ca", "#f6b4a3"] },
   { id: "mono", label: "黑白", swatch: ["#121212", "#e2e2de", "#ffffff"] },
@@ -74,14 +75,14 @@ export const PALETTES: { id: Palette; label: string; swatch: [string, string, st
   { id: "sage", label: "鼠尾草", swatch: ["#bfe0c4", "#ece2a8", "#2f6b4f"] },
 ];
 interface Appearance { theme: Theme; palette: Palette; setTheme: (t: Theme) => void; setPalette: (p: Palette) => void }
-const AppearanceCtx = createContext<Appearance>({ theme: "light", palette: "warm", setTheme: () => {}, setPalette: () => {} });
+const AppearanceCtx = createContext<Appearance>({ theme: "light", palette: "mist", setTheme: () => {}, setPalette: () => {} });
 
 /** Inline script for <head>: applies the stored theme before first paint (no flash). */
-export const APPEARANCE_SCRIPT = `try{var d=document.documentElement,t=JSON.parse(localStorage.getItem("finsight.theme")||'"light"'),p=JSON.parse(localStorage.getItem("finsight.palette.v2")||'"warm"');d.dataset.theme=t;d.dataset.palette=p}catch(e){}`;
+export const APPEARANCE_SCRIPT = `try{var d=document.documentElement,t=JSON.parse(localStorage.getItem("finsight.theme")||'"light"'),p=JSON.parse(localStorage.getItem("finsight.palette.v3")||'"mist"');d.dataset.theme=t;d.dataset.palette=p}catch(e){}`;
 
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useStored<Theme>("finsight.theme", "light");
-  const [palette, setPalette] = useStored<Palette>("finsight.palette.v2", "warm");
+  const [palette, setPalette] = useStored<Palette>("finsight.palette.v3", "mist");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.palette = palette;

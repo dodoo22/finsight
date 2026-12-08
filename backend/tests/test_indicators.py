@@ -89,3 +89,11 @@ def test_quarterly_annualisation_and_ttm_pe():
     assert ds.point("A", "pe", "quarterly", 3).value == pytest.approx(30 / 1.0)
     assert ds.point("A", "pe", "quarterly", 2).value is None  # TTM needs four quarters
     assert "dividend_yield" not in ds.companies["A"].metrics["quarterly"]
+
+
+def test_pe_ignores_float_noise_in_quarterly_eps_sum():
+    # 0.1 + 0.2 + (-0.3) + 0 sums to ~5.6e-17, not a positive EPS: P/E must be missing, not ~1e18
+    q = {f"2024Q{k}": dict(BASE, eps=e, close_price=50) for k, e in zip(range(1, 5), [0.1, 0.2, -0.3, 0.0])}
+    ds = make_dataset({"A": {"quarterly": q}}, [], ["2024Q1", "2024Q2", "2024Q3", "2024Q4"])
+    p = ds.point("A", "pe", "quarterly", 3)
+    assert p.value is None and p.code == "invalid_denominator"

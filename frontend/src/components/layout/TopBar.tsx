@@ -14,6 +14,7 @@ const NAV = [
   { href: "/explore", label: "企業探索" },
   { href: "/analysis", label: "財報分析" },
   { href: "/compare", label: "企業比較" },
+  { href: "/lab", label: "策略研究" },
   { href: "/pnl", label: "模擬交易" },
   { href: "/watchlist", label: "收藏" },
   { href: "/history", label: "分析紀錄" },
@@ -39,9 +40,9 @@ function NavPills({ id }: { id: string }) {
           const on = href === "/" ? pathname === "/" : pathname.startsWith(href) || (href === "/strategies" && pathname.startsWith("/strategies"));
           return (
             <Link key={href} href={href} aria-current={on ? "page" : undefined}
-              className={cn("relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[14px] tracking-[0.02em] transition-colors",
+              className={cn("relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-3 text-[13.5px] tracking-[0.01em] transition-colors",
                 on ? "font-medium text-ink" : "text-ink-3 hover:text-ink")}>
-              {on && <motion.span layoutId={`nav-line-${id}`} className="absolute inset-x-3 bottom-0 h-[1.5px] bg-ink" transition={{ duration: 0.5, ease: EXPO }} />}
+              {on && <motion.span layoutId={`nav-line-${id}`} className="absolute bottom-0.5 left-1/2 h-[3px] w-5 -translate-x-1/2 rounded-full bg-accent" transition={{ duration: 0.5, ease: EXPO }} />}
               <span className="relative z-[1]">{label}</span>
               {href === "/compare" && codes.length > 0 && (
                 <span className="relative z-[1] min-w-5 rounded-md bg-pill px-1.5 text-center text-[11.5px] font-medium leading-[18px] text-on-pill">{codes.length}</span>
@@ -60,13 +61,14 @@ function DataChips() {
   if (!dataset) return <span className="text-xs text-ink-3">連線中…</span>;
   const source = dataset.is_simulated ? "模擬資料" : dataset.source === "finmind" ? "FinMind 真實資料" : "真實資料";
   return (
-    <div className="hidden items-center gap-1.5 text-xs font-medium xl:flex">
-      <Link href="/settings" title="切換資料來源"
-        className={cn("rounded-md px-2.5 py-1", dataset.is_simulated ? "bg-warn-soft text-warn-ink" : "bg-glass-2 text-ink shadow-[inset_0_0_0_1px_var(--color-line)]")}>
+    <div className="hidden items-center gap-4 text-[12.5px] text-ink-2 xl:flex">
+      <Link href="/settings" title="切換資料來源" className={cn("inline-flex items-center gap-1.5 hover:text-ink", dataset.is_simulated && "rounded-md bg-warn-soft px-2 py-0.5 text-warn-ink")}>
+        <span className={cn("h-1.5 w-1.5 rounded-full", dataset.is_simulated ? "bg-warn" : "bg-good")} />
         {source}・FY{dataset.latest_annual}・{dataset.latest_quarter}
       </Link>
-      <span title={dataset.ai.enabled ? "已啟用 Claude" : "未設定 API Key，使用關鍵字規則解析"}
-        className={cn("rounded-md px-2.5 py-1", dataset.ai.enabled ? "bg-good-soft text-good-ink" : "bg-well text-ink-2")}>
+      <span className="h-4 w-px bg-line-strong" />
+      <span title={dataset.ai.enabled ? "已啟用 Claude" : "未設定 API Key，使用關鍵字規則解析"} className="inline-flex items-center gap-1.5">
+        <span className={cn("h-1.5 w-1.5 rounded-full", dataset.ai.enabled ? "bg-accent" : "bg-ink-3")} />
         {dataset.ai.enabled ? "AI：Claude" : "AI：示範模式"}
       </span>
     </div>
@@ -78,7 +80,7 @@ function ThemeToggle() {
   const dark = theme === "dark";
   return (
     <button type="button" onClick={() => setTheme(dark ? "light" : "dark")} aria-label={dark ? "切換為淺色" : "切換為深色"}
-      className="grid h-9 w-9 place-items-center rounded-lg bg-glass-2 text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-colors hover:bg-glass-3">
+      className="grid h-8 w-8 place-items-center rounded-full text-ink-2 transition-colors hover:bg-well hover:text-ink">
       <motion.span key={theme} initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} transition={{ duration: 0.5, ease: EXPO }}>
         {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
       </motion.span>
@@ -88,11 +90,11 @@ function ThemeToggle() {
 
 export function TopBar() {
   return (
-    <header className="relative z-20 border-b border-line bg-glass-3 px-4 py-2 backdrop-blur lg:px-6">
+    <header className="topbar relative z-20 border-b border-line bg-glass-2 px-5 py-1.5 backdrop-blur-xl lg:px-8">
       <div className="flex items-center gap-3">
         <Link href="/" className="flex shrink-0 items-center gap-2 text-ink">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-pill text-on-pill"><Logo /></span>
-          <span className="hidden text-[15px] font-bold tracking-[-0.01em] sm:inline">FinSight</span>
+          <span className="sm:hidden"><Logo /></span>
+          <span className="hidden text-[17px] font-extrabold tracking-[-0.03em] sm:inline">FinSight</span>
         </Link>
         <div className="hidden min-w-0 flex-1 justify-center lg:flex"><NavPills id="wide" /></div>
         <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">

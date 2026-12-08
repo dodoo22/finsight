@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // data-theme / data-palette are set before paint by the inline script, so the server markup differs
-    <html lang="zh-Hant" data-theme="light" data-palette="warm" suppressHydrationWarning>
+    <html lang="zh-Hant" data-theme="light" data-palette="mist" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_SCRIPT }} />
       </head>
@@ -21,7 +21,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <Shell>
           <MetaProvider>
             <CompareProvider>
-              <div className="flex h-screen flex-col overflow-hidden">
+              <div className="app-frame">
                 <Suspense fallback={<header className="h-[72px]" />}>
                   <TopBar />
                 </Suspense>

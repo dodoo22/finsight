@@ -133,3 +133,21 @@ def test_market_refresh_keeps_cache_on_empty_or_failed_answers(tmp_path, monkeyp
     companies._refresh_market("9999")
     assert json.loads(paths[0].read_text()) == new
     companies._refresh_market("9999")  # fresh now: no fetch needed
+
+
+def test_drawdown_counts_dividends_received():
+    prices = [{"date": "2024-01-02", "close": 100.0}, {"date": "2024-06-14", "close": 100.0},
+              {"date": "2024-06-17", "close": 90.0}, {"date": "2024-12-31", "close": 90.0}]
+    divs = [{"year": "112年", "CashEarningsDistribution": 10.0, "CashExDividendTradingDate": "2024-06-17"}]
+    r = simulate(prices, divs, date(2024, 1, 2), date(2024, 12, 31), shares=1000, include_fees=False)
+    assert r["max_drawdown_pct"] == 0  # 100 -> 90 ex-dividend, but NT$10 per share was received
+    r = simulate(prices, divs, date(2024, 1, 2), date(2024, 12, 31), shares=1000, include_fees=False,
+                 include_dividends=False)
+    assert r["max_drawdown_pct"] == -10.0
+
+
+def test_corporate_action_jump_is_flagged():
+    prices = [{"date": "2024-01-02", "close": 100.0}, {"date": "2024-01-03", "close": 40.0},
+              {"date": "2024-02-01", "close": 41.0}]
+    r = simulate(prices, [], date(2024, 1, 2), date(2024, 2, 1), shares=10, include_fees=False)
+    assert any("股本變動" in n for n in r["notes"])

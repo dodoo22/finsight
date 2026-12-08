@@ -5,7 +5,7 @@
    Chart series and status colours are NOT themed per palette: they follow the validated dataviz palette
    (fixed categorical order; status always paired with icon + label), stepped separately for dark mode. */
 @theme {
-  --font-sans: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
 
   /* type scale: one step larger than Tailwind's xs for CJK legibility */
   --text-xs: 0.8125rem;
@@ -72,6 +72,23 @@
 }
 
 /* ---------------------------------------------------------------- palettes (light) */
+/* 霧光（default）: misty blue-grey page, frosted white cards with soft wide shadows, sky-blue accent, dark primary */
+html[data-palette="mist"] {
+  --color-page: #e2e8ec; --color-surface: #ffffff;
+  --color-rim: rgb(255 255 255 / 0.9); --color-well: rgb(28 52 74 / 0.05);
+  --color-line: rgb(28 52 74 / 0.08); --color-line-strong: rgb(28 52 74 / 0.15);
+  --color-mesh-a: #fafbfc; --color-mesh-b: #c6d5df; --color-mesh-c: #d2e5eb;
+  --color-ink: #18212b; --color-ink-2: #4b5764; --color-ink-3: #64707d;
+  --color-accent: #3d8fdc; --color-accent-ink: #21679f; --color-accent-soft: #e2eff9;
+  --color-pill: #1b232c; --color-on-pill: #f4f7f9;
+  --color-tile-sky: #4f93df; --color-tile-mint: #e4f4ee; --color-tile-lemon: #eff5dc; --color-tile-coral: #e7f0f7;
+  --color-tile-ink: #18212b;
+  --color-glass: rgb(255 255 255 / 0.96); --color-glass-2: #ffffff; --color-glass-3: #ffffff;
+  --color-frame: rgb(247 249 251 / 0.9);
+  --radius-pane: 14px;
+  --shadow-pane: inset 0 0 0 1px rgb(24 44 64 / 0.055), 0 1px 2px rgb(24 44 64 / 0.03), 0 14px 30px -22px rgb(24 44 64 / 0.18);
+  --shadow-pop: 0 24px 56px -20px rgb(24 48 72 / 0.3), 0 2px 6px rgb(24 48 72 / 0.06);
+}
 html[data-palette="pastel"], html[data-palette="ocean"], html[data-palette="sage"] {
   --color-page: #e6ecef; --color-surface: #fbfcfd;
   --color-glass: rgb(255 255 255 / 0.5); --color-glass-2: rgb(255 255 255 / 0.66); --color-glass-3: rgb(255 255 255 / 0.9);
@@ -151,7 +168,20 @@ html[data-theme="dark"][data-palette="sage"] {
   --color-mesh-a: rgb(80 160 110 / 0.28); --color-mesh-b: rgb(200 180 90 / 0.14); --color-mesh-c: rgb(60 150 130 / 0.2);
   --color-accent: #8fd1ad; --color-accent-ink: #b9e3c8; --color-accent-soft: rgb(143 209 173 / 0.15);
 }
-html[data-theme="dark"]:not([data-palette="mono"], [data-palette="pastel"], [data-palette="ocean"], [data-palette="sage"]) {
+html[data-theme="dark"][data-palette="mist"] {
+  --color-page: #0c1217; --color-surface: #18212a;
+  --color-glass: rgb(26 36 46 / 0.66); --color-glass-2: rgb(34 46 58 / 0.7); --color-glass-3: #1b252f;
+  --color-rim: rgb(255 255 255 / 0.06); --color-well: rgb(255 255 255 / 0.06);
+  --color-line: rgb(255 255 255 / 0.08); --color-line-strong: rgb(255 255 255 / 0.15);
+  --color-mesh-a: rgb(80 140 190 / 0.22); --color-mesh-b: rgb(40 110 140 / 0.2); --color-mesh-c: rgb(120 160 190 / 0.12);
+  --color-ink: #e6edf2; --color-ink-2: #a5b2bd; --color-ink-3: #8b98a4;
+  --color-accent: #6fb1ea; --color-accent-ink: #a6d0f3; --color-accent-soft: rgb(111 177 234 / 0.14);
+  --color-pill: #e6edf2; --color-on-pill: #0f161c;
+  --color-tile-sky: #2f6fae; --color-tile-mint: rgb(80 190 150 / 0.14); --color-tile-lemon: rgb(190 210 110 / 0.12); --color-tile-coral: rgb(120 170 210 / 0.12);
+  --color-frame: rgb(17 24 31 / 0.88);
+  --shadow-pane: inset 0 0 0 1px var(--color-rim), 0 24px 48px -30px rgb(0 0 0 / 0.7);
+}
+html[data-theme="dark"]:not([data-palette="mono"], [data-palette="pastel"], [data-palette="ocean"], [data-palette="sage"], [data-palette="mist"]) {
   --color-glass: rgb(20 20 20 / 0.92);
   --color-tile-sky: #ededeb; --color-tile-mint: #151515; --color-tile-lemon: #151515; --color-tile-coral: #151515;
 }
@@ -198,6 +228,42 @@ select option { background: var(--color-surface); color: var(--color-ink); }
   html[data-theme="dark"] .tile { --color-tile-ink: #14202a; }
   /* 極簡白 dark: quiet tiles carry light ink, the inverted hero tile carries dark ink */
   html[data-theme="dark"]:not([data-palette="mono"], [data-palette="pastel"], [data-palette="ocean"], [data-palette="sage"]) .tile:not(.tile-sky) { --color-tile-ink: #ededeb; }
+  /* 霧光: KPI tiles are frosted white cards like every pane (dark ink); the hero tile only carries a faint aqua wash */
+  html[data-palette="mist"] .tile {
+    --color-tile-ink: var(--color-ink);
+    background: var(--color-glass); box-shadow: var(--shadow-pane);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  html[data-palette="mist"] .tile .tile-sub { color: var(--color-ink-3); }
+  html[data-palette="mist"] .tile-sky {
+    background: linear-gradient(115deg, var(--color-glass) 45%, rgb(196 229 238 / 0.75) 100%), var(--color-glass);
+  }
+  html[data-theme="dark"][data-palette="mist"] .tile-sky {
+    background: linear-gradient(115deg, var(--color-glass) 45%, rgb(60 140 170 / 0.22) 100%), var(--color-glass);
+  }
+  html[data-palette="mist"] .sonar { display: none; }
+
+  /* app frame: always full-bleed (no floating window); 霧光 lays its pale workspace tone over the mist */
+  .app-frame { display: flex; height: 100vh; flex-direction: column; overflow: hidden; }
+  html[data-palette="mist"] .app-frame { background: var(--color-frame); }
+  html[data-palette="mist"] .topbar { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+  .row-selected, .row-selected:hover { background: var(--color-well); }
+  /* 霧光: the selected table row is a dark bar (light in dark mode); its text re-points to the bar's ink */
+  html[data-palette="mist"] .row-selected, html[data-palette="mist"] .row-selected:hover {
+    background: var(--color-pill);
+    --color-ink: var(--color-on-pill);
+    --color-ink-2: color-mix(in srgb, var(--color-on-pill) 80%, transparent);
+    --color-ink-3: color-mix(in srgb, var(--color-on-pill) 62%, transparent);
+    --color-bad-ink: #ff9d88; --color-good-ink: #7fdcb8;
+    color: var(--color-ink);
+  }
+  html[data-theme="dark"][data-palette="mist"] .row-selected { --color-bad-ink: #b8402a; --color-good-ink: #1c6b54; }
+  /* buttons in the bar keep their own surface, so give them back the normal inks */
+  html[data-palette="mist"] .row-selected button:not([class*="bg-transparent"]) { --color-ink: var(--color-pill); --color-ink-2: var(--color-pill); --color-ink-3: var(--color-pill); }
+  /* progress / proportion bars: accent by default, a blue → aqua sweep in 霧光 */
+  .meter-fill { background: var(--color-accent); }
+  html[data-palette="mist"] .meter-fill { background: linear-gradient(90deg, #4b8fe2, #5ec3c9); }
   html[data-theme="dark"] .tile-sky { background: color-mix(in srgb, var(--color-tile-sky) 88%, #000); }
 
   /* soft mesh background */

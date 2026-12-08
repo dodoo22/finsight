@@ -27,7 +27,7 @@ export function Button({ variant = "secondary", size = "md", className, loading,
       disabled={rest.disabled || loading}
       className={cn(
         "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium tracking-[0.01em] transition-colors disabled:cursor-not-allowed disabled:opacity-45",
-        size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-4 text-[14px]",
+        size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-4 text-[13.5px]",
         variant === "primary" && "bg-pill text-on-pill hover:bg-[color-mix(in_srgb,var(--color-pill)_84%,var(--color-accent))]",
         variant === "secondary" && "bg-glass-2 text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-glass-3",
         variant === "ghost" && "bg-transparent text-ink-2 hover:bg-well hover:text-ink",
@@ -54,7 +54,7 @@ export function Card({ className, children, title, actions, subtitle, i = 0, bod
       {(title || actions) && (
         <header className="flex items-start justify-between gap-3 px-5 pt-4">
           <div className="min-w-0">
-            <h3 className="text-[15px] font-semibold tracking-[-0.005em] text-ink">{title}</h3>
+            <h3 className="text-[13px] font-semibold tracking-[0.06em] text-ink">{title}</h3>
             {subtitle && <p className="mt-0.5 text-xs text-ink-3">{subtitle}</p>}
           </div>
           {actions && <div className="flex items-center gap-1.5">{actions}</div>}
@@ -69,7 +69,7 @@ export function Badge({ children, tone = "neutral", className }:
   { children: ReactNode; tone?: "neutral" | "accent" | "good" | "bad" | "warn" | "outline"; className?: string }) {
   return (
     <span className={cn(
-      "inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[12px] font-medium leading-[18px]",
+      "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium leading-[17px]",
       tone === "neutral" && "bg-well text-ink-2",
       tone === "outline" && "text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)]",
       tone === "accent" && "bg-accent-soft text-accent-ink",
@@ -103,7 +103,7 @@ export function RiskBadge({ level, children }: { level: string; children: ReactN
   );
 }
 
-const FIELD = "rounded-lg bg-glass-2 text-[14px] text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] outline-none transition-shadow placeholder:text-ink-3 focus:shadow-[inset_0_0_0_1.5px_var(--color-ink)] disabled:opacity-60";
+const FIELD = "rounded-lg bg-glass-2 text-[14px] text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] outline-none transition-shadow placeholder:text-ink-3 focus:shadow-[inset_0_0_0_1.5px_var(--color-accent)] disabled:opacity-60";
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cn("h-9 px-3", FIELD, props.className)} />;
@@ -154,7 +154,7 @@ export function Tabs<T extends string>({ value, onChange, items, small }:
 /** Page title: settles in as one line. */
 export function RiseTitle({ text }: { text: string }) {
   return (
-    <motion.h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.025em] lg:text-[32px]"
+    <motion.h1 className="whitespace-nowrap text-[28px] font-light leading-[1.15] tracking-[-0.015em] lg:text-[32px]"
       initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: EXPO }}>
       {text}
     </motion.h1>
@@ -165,12 +165,18 @@ export function PageHeader({ title, description, actions }: { title: string; des
   return (
     <div className="mb-7 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-5">
       <div className="min-w-0">
-        <RiseTitle text={title} />
-        {description && (
-          <motion.div className="mt-2 text-[14px] text-ink-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.25 }}>
-            {description}
-          </motion.div>
-        )}
+        <span aria-hidden="true" className="mb-3.5 block h-[2px] w-9 rounded-full bg-accent" />
+        {/* title | hairline | quiet description, like a section header */}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5">
+          <RiseTitle text={title} />
+          {description && (
+            <motion.div className="flex min-w-0 items-center gap-6 text-[12.5px] leading-relaxed tracking-[0.04em] text-ink-3"
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.25 }}>
+              <span aria-hidden="true" className="hidden h-9 w-px shrink-0 bg-line-strong lg:block" />
+              <div className="max-w-[720px]">{description}</div>
+            </motion.div>
+          )}
+        </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -203,8 +209,8 @@ export function Stat({ label, value, sub, tone, i = 0, icon }:
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, ease: SETTLE, delay: 0.1 + i * 0.05 }}
     >
-      <div className={cn("flex items-center gap-1.5 text-[12.5px] font-medium tracking-[0.04em]", tone ? "tile-sub" : "text-ink-3")}>{icon}{label}</div>
-      <div className="mt-3 text-[30px] font-normal leading-none tracking-[-0.02em]">
+      <div className={cn("flex items-center gap-1.5 text-[12px] tracking-[0.04em]", tone ? "tile-sub" : "text-ink-3")}>{icon}{label}</div>
+      <div className="mt-3 text-[28px] font-normal leading-none tracking-[-0.02em]">
         {typeof value === "number" ? <Count value={value} /> : value}
       </div>
       {sub && <div className={cn("mt-2 text-xs", tone ? "tile-sub" : "text-ink-3")}>{sub}</div>}
@@ -236,7 +242,7 @@ export function Th({ children, className, onClick, sorted }:
   { children?: ReactNode; className?: string; onClick?: () => void; sorted?: "asc" | "desc" | null }) {
   return (
     <th onClick={onClick}
-      className={cn("sticky top-0 z-10 whitespace-nowrap border-b border-line bg-surface/90 px-3 py-3 text-left text-[12.5px] font-medium tracking-[0.02em] text-ink-3 backdrop-blur",
+      className={cn("sticky top-0 z-10 whitespace-nowrap border-b border-line bg-surface/90 px-3 py-2.5 text-left text-[12px] font-normal tracking-[0.03em] text-ink-3 backdrop-blur",
         onClick && "cursor-pointer select-none hover:text-ink", className)}>
       {children}{sorted === "asc" ? " ↑" : sorted === "desc" ? " ↓" : ""}
     </th>

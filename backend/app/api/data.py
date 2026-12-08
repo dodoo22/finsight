@@ -56,12 +56,46 @@ def set_source(body: ActiveBody, session: Session = Depends(session_dep)):
 
 class ImportBody(BaseModel):
     codes: list[str] = Field(default_factory=list, max_length=200)
+    industries: list[str] = Field(default_factory=list, max_length=60)
     refresh: bool = False
+
+
+def _catalog_infos() -> dict[str, dict]:
+    """TaiwanStockInfo from the local cache (one request the first time)."""
+    client = finmind.FinMindClient(get_settings().finmind_token, log=lambda *_: None)
+    return finmind.company_info(client.get("TaiwanStockInfo"))
+
+
+@router.get("/finmind/catalog")
+def catalog(session: Session = Depends(session_dep)):
+    """Industries available for import, with how many companies are already imported / cached locally."""
+    try:
+        infos = _catalog_infos()
+    except (finmind.FinMindError, Exception) as e:  # noqa: BLE001 - surfaced to the UI
+        raise HTTPException(503, f"無法取得 FinMind 公司清單：{e}")
+    imported = set(session.scalars(select(Company.code).where(Company.data_source == finmind.SOURCE)).all())
+    codes = finmind.all_company_codes(infos)
+    by_ind: dict[str, dict] = {}
+    for c in codes:
+        ind = infos[c]["industry"]
+        d = by_ind.setdefault(ind, {"industry": ind, "total": 0, "imported": 0, "cached": 0})
+        d["total"] += 1
+        d["imported"] += c in imported
+        d["cached"] += all((finmind.CACHE_DIR / f"{ds}_{c}_{finmind.START_DATE}.json").exists()
+                           for ds in ("TaiwanStockFinancialStatements", "TaiwanStockPrice"))
+    return {"industries": sorted(by_ind.values(), key=lambda d: (-d["total"], d["industry"])),
+            "total": len(codes), "imported": len(imported & set(codes)),
+            "note": "金融保險業財報格式不同，不在清單中。已快取的公司重新匯入不會再向 FinMind 請求。"}
 
 
 @router.post("/finmind/import", status_code=202)
 def start_import(body: ImportBody):
-    codes = [c.strip() for c in body.codes if c.strip().isalnum()] or finmind.DEFAULT_CODES
+    codes = [c.strip() for c in body.codes if c.strip().isalnum()]
+    if body.industries:
+        infos = _catalog_infos()
+        wanted = set(body.industries)
+        codes += [c for c in finmind.all_company_codes(infos) if infos[c]["industry"] in wanted and c not in codes]
+    codes = codes or finmind.DEFAULT_CODES
     with _job_lock:
         if _job["running"]:
             raise HTTPException(409, "已有匯入工作進行中")

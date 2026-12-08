@@ -244,7 +244,7 @@ _reg(MetricDef("book_value_per_share", "每股淨值", "twd", "評價",
                lambda c: c.raw("equity") / _pos(c.raw("shares_outstanding"), "股數")))
 _reg(MetricDef("pe", "本益比 P/E", "times", "評價",
                "期末收盤價 ÷ 每股盈餘（季資料採近四季 EPS 合計）",
-               lambda c: c.raw("close_price") / _pos(c.ttm("eps"), "EPS"),
+               lambda c: c.raw("close_price") / _pos(round(c.ttm("eps"), 4), "EPS"),  # EPS 公布到小數 2 位；去除加總浮點誤差
                higher_is_better=False, missing_rule="EPS ≤ 0 時不計算本益比（與證交所定義一致）"))
 _reg(MetricDef("pb", "股價淨值比 P/B", "times", "評價",
                "期末收盤價 ÷ 每股淨值",

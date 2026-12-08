@@ -188,6 +188,24 @@ class PaperTrade(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class Experiment(Base):
+    """A finished Research Lab experiment: full settings (strategy snapshots, parameters, seed), data context and
+    raw results, so it can be inspected, re-run, copied, compared and exported later."""
+
+    __tablename__ = "experiments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(16), index=True)  # backtest | compare | conditions | weights | missing
+    name: Mapped[str] = mapped_column(String(120))
+    params: Mapped[dict] = mapped_column(JSON)
+    meta: Mapped[dict] = mapped_column(JSON)       # data source, sample, periods, strategies (version + definition)
+    summary: Mapped[dict] = mapped_column(JSON)    # headline numbers for lists and comparisons
+    result: Mapped[dict] = mapped_column(JSON)
+    seed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    duration_s: Mapped[float] = mapped_column(Float, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ResearchEvent(Base):
     """Interaction log for user studies. Only written when the user has given consent."""
 

@@ -244,7 +244,7 @@ function TradeTable({ trades, closed, selected, onSelect, reload }:
         <tbody>
           {trades.map((t) => (
             <Fragment key={t.id}>
-              <tr className={cn("row-hover cursor-pointer", selected === t.id && "bg-well")} onClick={() => onSelect(t.id)}>
+              <tr className={cn("row-hover cursor-pointer", selected === t.id && "row-selected")} onClick={() => onSelect(t.id)}>
                 <Td className="pl-5">
                   <span className="tabular text-ink-3">{t.code}</span> <span className="font-medium">{t.name}</span>
                   {t.source && <SourceLine source={t.source} />}

@@ -224,3 +224,36 @@ def test_paper_trading_buy_now_check_later(client, monkeypatch):
         assert client.get("/api/paper/trades").json()["trades"] == []
     finally:
         client.put("/api/data/source", json={"source": "simulated"})
+
+
+def test_research_lab_needs_real_data_and_records_experiments(client):
+    from app.lab import jobs
+
+    body = {"kind": "conditions", "name": "API 測試", "params": {"strategy": {"definition": DEF}}}
+    r = client.post("/api/lab/experiments", json=body)
+    assert r.status_code == 409 and "模擬資料" in r.json()["detail"]  # never on simulated data
+    assert client.get("/api/lab/meta").json()["real_data"] is False
+    assert client.put("/api/data/source", json={"source": "finmind"}).status_code == 200
+    try:
+        bad = client.post("/api/lab/experiments", json={**body, "params": {"strategy": {"baseline": "piotroski"}}})
+        assert bad.status_code == 422  # condition experiments need an editable strategy
+        r = client.post("/api/lab/experiments", json=body)
+        assert r.status_code == 202
+        j = jobs.wait(r.json()["job_id"], timeout=30)
+        assert j["status"] == "done", j
+        eid = j["experiment_id"]
+        e = client.get(f"/api/lab/experiments/{eid}").json()
+        assert e["kind"] == "conditions" and e["name"] == "API 測試"
+        assert e["params"]["strategy"]["definition"] == DEF  # full settings stored for re-running
+        assert e["meta"]["data_source"] == "finmind" and e["result"]["variants"][0]["key"] == "base"
+        assert any(x["id"] == eid for x in client.get("/api/lab/experiments").json()["experiments"])
+        md = client.get(f"/api/lab/experiments/{eid}/export", params={"format": "md"}).text
+        assert "API 測試" in md and "因果" in md
+        csv = client.get(f"/api/lab/experiments/{eid}/export", params={"format": "csv"})
+        assert csv.status_code == 200 and csv.text.startswith("﻿")
+        assert client.get(f"/api/lab/experiments/{eid}/export", params={"format": "xml"}).status_code == 422
+        assert client.delete(f"/api/lab/experiments/{eid}").status_code == 204
+        assert client.get(f"/api/lab/experiments/{eid}").status_code == 404
+        assert client.get("/api/lab/jobs/nope").status_code == 404
+    finally:
+        client.put("/api/data/source", json={"source": "simulated"})

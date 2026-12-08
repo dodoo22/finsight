@@ -19,7 +19,7 @@ const LIGHT = { series: SERIES, grid: "#e2e6e9", axis: "#c2c2c2", ink2: "#5f6d78
 const DARK = { series: SERIES_DARK, grid: "#303030", axis: "#474747", ink2: "#9c9c9c", dot: "#1a242b", negative: "#eb6263", cursor: "rgba(255,255,255,0.06)" };
 const ANIM = { isAnimationActive: true, animationDuration: 700, animationEasing: "ease-out" as const };
 
-function useChartTheme() {
+export function useChartTheme() {
   const { theme } = useAppearance();
   const c = theme === "dark" ? DARK : LIGHT;
   return { ...c, tick: { fill: c.ink2, fontSize: 11 } };
@@ -186,10 +186,10 @@ export function PercentileRadar({ axes, series, height = 260 }: {
 /** Simple horizontal proportion bar (HTML) — used for condition impact. */
 export function MeterBar({ value, max, tone = "accent" }: { value: number; max: number; tone?: "accent" | "good" | "bad" | "warn" }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  const color = { accent: "var(--color-accent)", good: "var(--color-good)", bad: "var(--color-bad)", warn: "var(--color-warn)" }[tone];
+  const color = { accent: undefined, good: "var(--color-good)", bad: "var(--color-bad)", warn: "var(--color-warn)" }[tone];
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-well">
-      <div className="h-1.5 rounded-full transition-[width] duration-700 ease-out" style={{ width: `${pct}%`, background: color }} />
+    <div className="h-1 w-full overflow-hidden rounded-full bg-well">
+      <div className="meter-fill h-1 rounded-full transition-[width] duration-700 ease-out" style={{ width: `${pct}%`, background: color }} />
     </div>
   );
 }

@@ -70,6 +70,7 @@ analysis_runs (id PK, strategy_id FK NULL, strategy_name, strategy_version,
 
 watchlist (code PK/FK, note, added_at)
 paper_trades (id, code, name, buy_date, shares, include_fees, include_dividends, sell_date?, note, run_id?, strategy_name, classification, score?, created_at)  -- 只存輸入，損益每次由真實股價重算；不設 FK，重新匯入公司不會刪掉模擬持股
+experiments (id PK, kind, name, params JSON, meta JSON, summary JSON, result JSON, seed?, duration_s, created_at)  -- 策略研究實驗；meta 含資料來源與策略版本、完整定義
 research_events (id PK, session_id 隨機匿名, event_type, payload JSON, created_at)
 app_settings (key PK, value JSON)            例：research = {consent, salt}
 data_sync_logs (id PK, source, status, message, record_count, finished_at)
@@ -101,6 +102,10 @@ data_sync_logs (id PK, source, status, message, record_count, finished_at)
 | `GET/POST /api/watchlist` · `DELETE /api/watchlist/{code}` | 收藏 |
 | `GET/POST /api/paper/trades`（以最新收盤價買進；可帶 `run_id` 記錄來源分析；`preview: true` 只預覽不存）· `GET/DELETE /api/paper/trades/{id}` · `POST /api/paper/trades/{id}/sell`（以最新收盤價賣出） · `POST /api/paper/trades/{id}/reopen` | 模擬交易（紙上持股；僅限 FinMind 真實資料） |
 | `GET /api/dashboard` | 總覽資料 |
+| `GET /api/lab/meta` · `/quality` · `/pit?as_of=` · `/companies/{code}/raw?as_of=` | 策略研究：可選策略與基準、產業、期間與股價範圍；資料品質報告；某日可取得的財報；某日當時的原始財報 |
+| `POST /api/lab/experiments`（`kind` = backtest／compare／conditions／weights／missing）· `GET/DELETE /api/lab/jobs/{id}` | 送出實驗（背景工作）、查詢進度、取消 |
+| `GET /api/lab/experiments` · `GET/DELETE /api/lab/experiments/{id}` · `GET …/{id}/export?format=json\|md\|csv&table=` | 實驗紀錄與匯出 |
+| `GET /api/data/finmind/catalog` · `POST /api/data/finmind/import`（`codes`、`industries`） | 可匯入的產業清單（已匯入／已快取家數）、依代號或產業匯入 |
 | `GET/PUT /api/settings/research` · `POST/DELETE /api/research/events` · `GET /api/research/export` | 研究紀錄同意、事件、匿名化匯出 |
 
 ## 前端
@@ -117,5 +122,6 @@ data_sync_logs (id PK, source, status, message, record_count, finished_at)
 | 功能 | 狀態 |
 |---|---|
 | 互動紀錄（需同意、匿名化匯出、刪除） | 已實作：`research/logger.py`、系統設定頁 |
-| 權重敏感度分析 | 已實作 API：`POST /api/screen/sensitivity`（每個軟性條件權重 ±50% 時前 N 名的變動）；尚無專屬 UI |
-| 偏好學習、不確定性分析、穩健性分析、適應式提問 | 未實作；事件紀錄格式已可作為資料來源 |
+| 權重敏感度分析 | 已實作：策略研究頁（`app/lab/weights.py`），舊的 `POST /api/screen/sensitivity` 保留 |
+| 歷史驗證、多策略比較、條件影響、資料品質、實驗紀錄 | 已實作：`app/lab/`、`/lab`，見 [RESEARCH_LAB.md](RESEARCH_LAB.md) |
+| 偏好學習、不確定性分析、適應式提問 | 未實作；事件紀錄格式已可作為資料來源 |

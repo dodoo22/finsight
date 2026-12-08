@@ -147,11 +147,21 @@ def simulate(prices: list[dict], dividends: list[dict], buy: date, sell: date | 
     ret = pnl / cost
     annual = (1 + ret) ** (365.25 / days) - 1 if days >= 365 and ret > -1 else None
 
-    # worst peak-to-trough fall of the close while held (price only)
-    peak, mdd, mdd_at = b.close, 0.0, None
+    # worst peak-to-trough fall of the position's value while held: shares × close + cash dividends received,
+    # so an ex-dividend price drop is not counted as a loss (stock dividends add shares on the ex-rights day)
+    evs = _events(dividends, b.day, s.day, par) if include_dividends else []
+    sh, cash_in, k = float(shares), 0.0, 0
+    peak, mdd, mdd_at = None, 0.0, None
     for x in bars[bi:si + 1]:
-        peak = max(peak, x.close)
-        dd = x.close / peak - 1
+        while k < len(evs) and evs[k]["date"] <= x.day:
+            if evs[k]["type"] == "cash":
+                cash_in += math.floor(sh) * evs[k]["per_share"]
+            else:
+                sh += math.floor(math.floor(sh) * evs[k]["ratio"])
+            k += 1
+        v = math.floor(sh) * x.close + cash_in
+        peak = v if peak is None else max(peak, v)
+        dd = v / peak - 1
         if dd < mdd:
             mdd, mdd_at = dd, x.day
     window = bars[bi:si + 1]
@@ -159,6 +169,15 @@ def simulate(prices: list[dict], dividends: list[dict], buy: date, sell: date | 
     lo = min(window, key=lambda x: x.close)
 
     notes = []
+    stock_days = {e["date"] for e in evs if e["type"] == "stock"}
+    for k2 in range(bi + 1, si + 1):
+        r = bars[k2].close / bars[k2 - 1].close - 1
+        if abs(r) > 0.35 and bars[k2].day not in stock_days:
+            notes.append(f"{bars[k2].day} 收盤價單日變動 {r * 100:+.0f}%，可能為股票分割、減資等未處理的股本變動，損益可能失真。")
+    for r in dividends:
+        d = str(r.get("date") or "")
+        if float(r.get("TotalNumberOfCashCapitalIncrease") or 0) > 0 and b.day < d <= s.day:
+            notes.append(f"{d} 有現金增資紀錄，試算未計入認購，損益可能失真。")
     if buy.isoformat() != b.day:
         notes.append(f"{buy.isoformat()} 非交易日，改以下一個交易日 {b.day} 的收盤價買進。")
     if sell and sell.isoformat() != s.day:
@@ -177,7 +196,7 @@ def simulate(prices: list[dict], dividends: list[dict], buy: date, sell: date | 
         "return_pct": round(ret * 100, 2),
         "annualized_pct": None if annual is None else round(annual * 100, 2),
         "holding_days": days,
-        "max_drawdown_pct": round(mdd * 100, 2),
+        "max_drawdown_pct": round(mdd * 100, 2),  # on position value incl. dividends received
         "max_drawdown_date": mdd_at,
         "high": {"date": hi.day, "price": hi.close},
         "low": {"date": lo.day, "price": lo.close},
@@ -189,7 +208,8 @@ def simulate(prices: list[dict], dividends: list[dict], buy: date, sell: date | 
             "手續費 0.1425%（最低 20 元，未計券商折讓）、證交稅 0.3%，皆無條件捨去。" if include_fees else "未計手續費與證交稅。",
             ("現金股利以除息日在持有期間內計入（可能尚未發放）；股票股利以每股面額 "
              f"{par:g} 元換算配股。") if include_dividends else "未計股利。",
-            "股價為未還原的實際收盤價；未處理減資、現金增資、股利所得稅與二代健保補充保費。",
+            "股價為未還原的實際收盤價；最大跌幅以「持股市值＋已領股利」計算。未處理股票分割、減資、現金增資、"
+            "股利所得稅與二代健保補充保費（偵測到疑似情況會另行提醒）。",
             "這是用歷史股價做的試算，不代表未來報酬，也不構成投資建議。",
         ],
     }
