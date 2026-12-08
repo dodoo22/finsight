@@ -63,6 +63,7 @@ class Sel(BaseModel):
     threshold: float | None = Field(None, ge=0, le=100)
     top_n: int | None = Field(None, ge=1, le=500)
     piotroski_min: int = Field(8, ge=0, le=9)
+    require_complete: bool = False
 
 
 class Period(BaseModel):
@@ -145,7 +146,8 @@ def _resolve(ref: StrategyRef, ds: Dataset, session: Session, allow_baseline: bo
 
 
 def _sel(c: Common) -> SelectionRule:
-    return SelectionRule(c.selection.mode, c.selection.threshold, c.selection.top_n, c.selection.piotroski_min)
+    return SelectionRule(c.selection.mode, c.selection.threshold, c.selection.top_n, c.selection.piotroski_min,
+                         c.selection.require_complete)
 
 
 def _bt_params(c: Common, start: date, end: date, population: str = "hard_pass") -> backtest.BacktestParams:

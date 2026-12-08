@@ -16,6 +16,7 @@ from app.rules.schema import (
     BenchmarkOperand,
     CompareCondition,
     ConstantOperand,
+    CountCondition,
     FormulaOperand,
     Group,
     MetricOperand,
@@ -175,6 +176,31 @@ def validate_definition(raw: dict | StrategyDefinition, available_periods: dict[
                 warnings.append(Issue("warning", f"{path}.right.value",
                                       f"百分比指標以百分點表示：{r.value} 代表 {r.value}%，若想表示 {r.value * 100:g}% 請輸入 {r.value * 100:g}",
                                       cid))
+        elif isinstance(node, CountCondition):
+            if node.left.transform != "value":
+                errors.append(Issue("error", f"{path}.left.transform", "計次條件逐期判定，指標不可再加轉換", cid))
+            app = node.applicable_when
+            if app is not None:
+                _check_operand(app.left, f"{path}.applicable_when.left", cid, errors, warnings, available)
+                if app.left.transform != "value":
+                    errors.append(Issue("error", f"{path}.applicable_when.left.transform", "適用條件逐期判定，不可再加轉換", cid))
+                if app.left.frequency != node.left.frequency:
+                    errors.append(Issue("error", f"{path}.applicable_when.left.frequency", "適用條件與判定指標的頻率必須相同", cid))
+            if node.requirement == "at_least":
+                if node.min_count is None:
+                    errors.append(Issue("error", f"{path}.min_count", "「至少 K 期符合」必須指定 min_count", cid))
+                elif node.min_count > node.periods:
+                    errors.append(Issue("error", f"{path}.min_count", "至少符合期數不可大於檢查期數", cid))
+                if app is not None:
+                    warnings.append(Issue("warning", f"{path}.requirement",
+                                          "有適用條件時，「至少 K 期」以符合次數計，不適用年度不會補足次數；建議改用全部或過半數", cid))
+            if node.min_applicable > node.periods:
+                errors.append(Issue("error", f"{path}.min_applicable", "最少適用期數不可大於檢查期數", cid))
+            need = node.periods + node.left.offset
+            avail = available.get(node.left.frequency, 99)
+            if need > avail:
+                warnings.append(Issue("warning", f"{path}.periods",
+                                      f"需要 {need} 期資料，但資料庫僅有 {avail} 期，所有公司都將資料不足", cid))
         elif isinstance(node, TrendCondition):
             if node.left.transform != "value":
                 errors.append(Issue("error", f"{path}.left.transform", "趨勢條件的指標不可再加轉換", cid))

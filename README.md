@@ -95,18 +95,20 @@ npm run dev
 cd backend && uv run python -m app.data.seed --reset
 ```
 
-## 設定 Claude API（選用）
+## 設定 AI（選用：Gemini 或 Claude）
 
-1. 在 [Claude Console](https://platform.claude.com/) 建立 API Key。
+1. 取得 API Key：Gemini 在 [Google AI Studio](https://aistudio.google.com/)；Claude 在 [Claude Console](https://platform.claude.com/)。
 2. 寫進專案根目錄的 `.env`（此檔已被 `.gitignore` 排除，**不要提交到 Git**）：
 
    ```env
-   ANTHROPIC_API_KEY=sk-ant-...
-   ANTHROPIC_MODEL=claude-opus-5-5
-   LLM_EFFORT=medium
+   LLM_PROVIDER=gemini          # 或 claude；留空＝有哪把 Key 就用哪個（Gemini 優先）
+   GEMINI_API_KEY=...
+   GEMINI_MODEL=gemini-3.8-flash
+   # ANTHROPIC_API_KEY=sk-ant-...
+   # ANTHROPIC_MODEL=claude-opus-5-5
    ```
 
-3. 重新啟動後端。側邊欄底部的「AI 解析」會由「示範模式」變為模型名稱。
+3. 重新啟動後端。頁首右上角會由「AI：示範模式」變為「AI：Gemini」或「AI：Claude」。
 
 API Key 只由後端讀取，不會傳到瀏覽器。
 

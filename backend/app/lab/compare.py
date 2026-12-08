@@ -30,6 +30,7 @@ def run(full: Dataset, strategies: list[dict], p: BacktestParams, min_selected: 
                     "industry_distribution": r["industry_distribution"], "characteristics": chars,
                     "portfolio": r["portfolio"], "followup": r["followup"], "pit": r["pit"],
                     "universe_size": r["universe_size"], "classification_counts": r["classification_counts"],
+                    "completeness": {k2: v2 for k2, v2 in r["completeness"].items() if k2 != "companies"},
                     "positions": [{"code": x["code"], "name": x["name"], "score": x["score"],
                                    "return_pct": x["position"].get("return_pct"), "excluded": x["position"].get("excluded")}
                                   for x in sel],

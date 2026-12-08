@@ -13,7 +13,8 @@ from datetime import date
 from app.indicators.dataset import Dataset
 from app.lab import market, portfolio, stats
 from app.lab.pit import DEADLINE_NOTE, available_on, pit_dataset, pit_summary
-from app.lab.selection import PIOTROSKI_ID, SelectionRule, score_piotroski, score_strategy, select
+from app.lab.selection import (PIOTROSKI_ID, SelectionRule, completeness_report, is_complete, score_piotroski,
+                               score_strategy, select)
 from app.rules.schema import StrategyDefinition
 
 FOLLOW_METRICS = [("roa", "ROA", "percent"), ("roe", "ROE", "percent"),
@@ -86,6 +87,7 @@ def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestPar
     rows = (score_piotroski(pds, p.industries, p.markets, p.selection.piotroski_min) if baseline
             else score_strategy(pds, strategy, p.industries, p.markets))
     chosen = select(rows, p.selection, baseline)
+    completeness = completeness_report(rows, p.selection, baseline)
     if progress:
         progress("計算投資組合")
     sim = portfolio.simulate(_weights(chosen, p.allocation), p.as_of, p.end, p.capital, p.include_fees,
@@ -110,6 +112,7 @@ def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestPar
         else p.selection.describe(),
         "classification_counts": {k: sum(r["classification"] == k for r in rows)
                                   for k in ("full", "partial", "insufficient", "fail")},
+        "completeness": completeness,
         "selected": selected, "portfolio": {k: v for k, v in sim.items() if k != "positions"},
         "benchmark": {**bench, "label": market.BENCHMARK_LABEL}, "followup": {k: v for k, v in fu.items() if k != "companies"},
         "ranking": [{k: r.get(k) for k in ("code", "name", "industry", "classification", "score", "rank", "f_score")}
@@ -121,7 +124,8 @@ def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestPar
     if with_population:
         if progress:
             progress("計算全體樣本的後續報酬")
-        result["population"] = population_analysis(full, rows, p, base_fy)
+        pop_rows = [r for r in rows if is_complete(r)] if (p.selection.require_complete and not baseline) else rows
+        result["population"] = population_analysis(full, pop_rows, p, base_fy)
     return result
 
 

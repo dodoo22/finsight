@@ -87,7 +87,7 @@ export function HistoryView() {
 // ------------------------------------------------------------------ 系統設定
 interface DatasetInfo {
   is_simulated: boolean; company_count: number; latest_annual: string; latest_quarter: string;
-  ai: { enabled: boolean; model: string | null; mode: string };
+  ai: { enabled: boolean; model: string | null; provider?: string | null; mode: string };
   sync_logs: { source: string; status: string; message: string; finished_at: string }[];
   sources: { key: string; name: string; status: string; coverage: string; history: string; license: string; limits: string }[];
 }
@@ -109,8 +109,8 @@ export function SettingsView() {
       <Card title="AI 設定" subtitle="API Key 只存在後端 .env，不會傳到瀏覽器。">
         {ds.data ? (
           <div className="text-[14px]">
-            {ds.data.ai.enabled ? <p>已啟用 Claude（模型：<span className="font-mono">{ds.data.ai.model}</span>）。AI 只負責理解需求與撰寫摘要，所有財務數值與評分由程式計算。</p>
-              : <p>目前為<b>示範模式</b>：未設定 <span className="font-mono">ANTHROPIC_API_KEY</span>。自然語言解析使用關鍵字規則（非 AI），摘要使用規則式模板。在專案根目錄的 <span className="font-mono">.env</span> 設定金鑰後重啟後端即可啟用。</p>}
+            {ds.data.ai.enabled ? <p>已啟用 {ds.data.ai.provider ?? "AI"}（模型：<span className="font-mono">{ds.data.ai.model}</span>）。AI 只負責理解需求與撰寫摘要，所有財務數值與評分由程式計算。</p>
+              : <p>目前為<b>示範模式</b>：未設定 <span className="font-mono">GEMINI_API_KEY</span> 或 <span className="font-mono">ANTHROPIC_API_KEY</span>。自然語言解析使用關鍵字規則（非 AI），摘要使用規則式模板。在專案根目錄的 <span className="font-mono">.env</span> 設定金鑰後重啟後端即可啟用。</p>}
           </div>
         ) : <Loading />}
       </Card>

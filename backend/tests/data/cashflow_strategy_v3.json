@@ -1,0 +1,462 @@
+{
+ "schema_version": "1.1",
+ "root": {
+  "kind": "group",
+  "id": "root",
+  "label": null,
+  "logic": "AND",
+  "negate": false,
+  "children": [
+   {
+    "kind": "group",
+    "id": "g1",
+    "label": "① A 逐年增加",
+    "logic": "AND",
+    "negate": false,
+    "children": [
+     {
+      "id": "c1f",
+      "label": "A 近 5 年逐年增加（4/4 次）",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "完全符合：最近 5 份年度財報（以選股日當時已公告者為準，非固定年度）的 4 次年變化皆增加",
+      "kind": "trend",
+      "left": {
+       "type": "metric",
+       "metric": "operating_cash_flow",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "value",
+       "periods": null
+      },
+      "direction": "increasing",
+      "periods": 4,
+      "min_count": 4,
+      "basis": "sequential"
+     },
+     {
+      "id": "c1p",
+      "label": "A 近 5 年至少 3 次增加",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "部分符合：同一期間 4 次年變化中至少 3 次增加（計次，可調）",
+      "kind": "trend",
+      "left": {
+       "type": "metric",
+       "metric": "operating_cash_flow",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "value",
+       "periods": null
+      },
+      "direction": "increasing",
+      "periods": 4,
+      "min_count": 3,
+      "basis": "sequential"
+     }
+    ]
+   },
+   {
+    "kind": "group",
+    "id": "g2",
+    "label": "② B 為負值",
+    "logic": "AND",
+    "negate": false,
+    "children": [
+     {
+      "id": "c2f",
+      "label": "B 近 5 年皆為負",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "完全符合：最近 5 份年度財報（以選股日當時已公告者為準，非固定年度）每年 B < 0（5 年最大值 < 0）",
+      "kind": "compare",
+      "left": {
+       "type": "metric",
+       "metric": "investing_cash_flow",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "max",
+       "periods": 5
+      },
+      "operator": "<",
+      "right": {
+       "type": "constant",
+       "value": 0.0
+      },
+      "upper": null,
+      "tolerance": null
+     },
+     {
+      "id": "c2p",
+      "label": "B 近 5 年多數為負",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "部分符合：5 年中至少 3 年 B < 0（5 個數的中位數 < 0 與「至少 3 年為負」完全等價）",
+      "kind": "compare",
+      "left": {
+       "type": "metric",
+       "metric": "investing_cash_flow",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "median",
+       "periods": 5
+      },
+      "operator": "<",
+      "right": {
+       "type": "constant",
+       "value": 0.0
+      },
+      "upper": null,
+      "tolerance": null
+     }
+    ]
+   },
+   {
+    "kind": "group",
+    "id": "g3",
+    "label": "③ A 大於 B 的絕對值",
+    "logic": "AND",
+    "negate": false,
+    "children": [
+     {
+      "id": "c3f",
+      "label": "每年 A > |B|",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "完全符合：最近 5 份年度財報（以選股日當時已公告者為準，非固定年度）每一年 A − |B| > 0",
+      "kind": "compare",
+      "left": {
+       "type": "formula",
+       "expression": "operating_cash_flow - abs(investing_cash_flow)",
+       "unit": "twd_k",
+       "label": "A − |B|",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "min",
+       "periods": 5
+      },
+      "operator": ">",
+      "right": {
+       "type": "constant",
+       "value": 0.0
+      },
+      "upper": null,
+      "tolerance": null
+     },
+     {
+      "id": "c3p",
+      "label": "5 年平均 A > |B|",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "部分符合：5 年平均 (A − |B|) > 0，即 5 年合計 A > 合計 |B|（可調）",
+      "kind": "compare",
+      "left": {
+       "type": "formula",
+       "expression": "operating_cash_flow - abs(investing_cash_flow)",
+       "unit": "twd_k",
+       "label": "A − |B|",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "mean",
+       "periods": 5
+      },
+      "operator": ">",
+      "right": {
+       "type": "constant",
+       "value": 0.0
+      },
+      "upper": null,
+      "tolerance": null
+     }
+    ]
+   },
+   {
+    "kind": "group",
+    "id": "g4",
+    "label": "④ 投資（B<0）後隔年 A 增加",
+    "logic": "AND",
+    "negate": false,
+    "children": [
+     {
+      "id": "c4f",
+      "label": "每次投資後隔年 A 皆增加",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "逐年判定 t＝最近 4 個年度：若 B(t−1) < 0（前一年投資淨流出）則適用，檢查 A(t) − A(t−1) > 0；B(t−1) ≥ 0 標記為不適用，不給分也不扣分。完全符合：所有適用年度皆增加；沒有適用年度 → 無法評估",
+      "kind": "count",
+      "left": {
+       "type": "formula",
+       "expression": "operating_cash_flow - lag(operating_cash_flow, 1)",
+       "unit": "twd_k",
+       "label": "隔年 A 增加量 A(t) − A(t−1)",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "value",
+       "periods": null
+      },
+      "operator": ">",
+      "value": 0.0,
+      "periods": 4,
+      "requirement": "all",
+      "min_count": null,
+      "applicable_when": {
+       "left": {
+        "type": "formula",
+        "expression": "lag(investing_cash_flow, 1)",
+        "unit": "twd_k",
+        "label": "前一年投資現金流 B(t−1)",
+        "frequency": "annual",
+        "offset": 0,
+        "transform": "value",
+        "periods": null
+       },
+       "operator": "<",
+       "value": 0.0,
+       "label": "前一年有投資淨流出 B(t−1) < 0"
+      },
+      "min_applicable": 1
+     },
+     {
+      "id": "c4p",
+      "label": "多數投資年度隔年 A 增加",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "部分符合：適用年度中過半數（⌊n/2⌋+1 次）隔年 A 增加，直接計算符合次數；沒有適用年度 → 無法評估",
+      "kind": "count",
+      "left": {
+       "type": "formula",
+       "expression": "operating_cash_flow - lag(operating_cash_flow, 1)",
+       "unit": "twd_k",
+       "label": "隔年 A 增加量 A(t) − A(t−1)",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "value",
+       "periods": null
+      },
+      "operator": ">",
+      "value": 0.0,
+      "periods": 4,
+      "requirement": "majority",
+      "min_count": null,
+      "applicable_when": {
+       "left": {
+        "type": "formula",
+        "expression": "lag(investing_cash_flow, 1)",
+        "unit": "twd_k",
+        "label": "前一年投資現金流 B(t−1)",
+        "frequency": "annual",
+        "offset": 0,
+        "transform": "value",
+        "periods": null
+       },
+       "operator": "<",
+       "value": 0.0,
+       "label": "前一年有投資淨流出 B(t−1) < 0"
+      },
+      "min_applicable": 1
+     }
+    ]
+   },
+   {
+    "kind": "group",
+    "id": "g5",
+    "label": "⑤ 避免 B 大幅為負且 C 大幅為正",
+    "logic": "AND",
+    "negate": false,
+    "children": [
+     {
+      "id": "c5f",
+      "label": "5 年皆無「大額投資靠外部融資」",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "警示年度：W = min(−B − 1.0×A⁺, C − 0.3×A⁺) > 0，A⁺ = max(A, 0)。W > 0 必然 B < 0（投資淨流出）且 C > 0（籌資淨流入）；A > 0 時代表投資流出超過 A 的 100% 且籌資流入超過 A 的 30%；A ≤ 0 時 A⁺ = 0，只要投資淨流出且籌資淨流入即為警示（沒有營業現金流支應）。100% 與 30% 為可調門檻（公式中的 1.0 與 0.3）。完全符合：5 年皆無警示",
+      "kind": "count",
+      "left": {
+       "type": "formula",
+       "expression": "min(-investing_cash_flow - 1.0 * max(operating_cash_flow, 0), financing_cash_flow - 0.3 * max(operating_cash_flow, 0))",
+       "unit": "twd_k",
+       "label": "外部籌資警訊值 W（> 0 為警示年度）",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "value",
+       "periods": null
+      },
+      "operator": "<=",
+      "value": 0.0,
+      "periods": 5,
+      "requirement": "all",
+      "min_count": null,
+      "applicable_when": null,
+      "min_applicable": 1
+     },
+     {
+      "id": "c5p",
+      "label": "至少 3 年無「大額投資靠外部融資」",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "部分符合：5 年中至少 3 年無警示（計次，可調）",
+      "kind": "count",
+      "left": {
+       "type": "formula",
+       "expression": "min(-investing_cash_flow - 1.0 * max(operating_cash_flow, 0), financing_cash_flow - 0.3 * max(operating_cash_flow, 0))",
+       "unit": "twd_k",
+       "label": "外部籌資警訊值 W（> 0 為警示年度）",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "value",
+       "periods": null
+      },
+      "operator": "<=",
+      "value": 0.0,
+      "periods": 5,
+      "requirement": "at_least",
+      "min_count": 3,
+      "applicable_when": null,
+      "min_applicable": 1
+     }
+    ]
+   },
+   {
+    "kind": "group",
+    "id": "g6",
+    "label": "⑥ A 大於 D（現金股利）",
+    "logic": "AND",
+    "negate": false,
+    "children": [
+     {
+      "id": "c6f",
+      "label": "每年 A > D（D 為每股股利×股數估算）",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "D 為代理變數：資料來源沒有「發放現金股利」現金流量科目，改以 每股現金股利（元，盈餘＋公積配發）× 流通在外股數（千股＝股本÷面額 10 元÷1000）＝千元 估算，與 A 同單位。限制：①該年度盈餘的股利多於次年發放，與實際付現年度差約一年；②股數為年底股數，未反映期間增減資；③不含股票股利；④回測時選股日尚未公告的股利視為資料不足（不當作 0）。完全符合：最近 5 份年度財報（以選股日當時已公告者為準，非固定年度）每年 A − D > 0",
+      "kind": "compare",
+      "left": {
+       "type": "formula",
+       "expression": "operating_cash_flow - cash_dividend_per_share * shares_outstanding",
+       "unit": "twd_k",
+       "label": "A − D（D＝每股現金股利×股數，代理變數）",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "min",
+       "periods": 5
+      },
+      "operator": ">",
+      "right": {
+       "type": "constant",
+       "value": 0.0
+      },
+      "upper": null,
+      "tolerance": null
+     },
+     {
+      "id": "c6p",
+      "label": "5 年合計 A > D（D 為估算值）",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "部分符合：5 年平均 (A − D) > 0，即 5 年合計 A > 合計 D（可調）。D 為代理變數，限制同上",
+      "kind": "compare",
+      "left": {
+       "type": "formula",
+       "expression": "operating_cash_flow - cash_dividend_per_share * shares_outstanding",
+       "unit": "twd_k",
+       "label": "A − D（D＝每股現金股利×股數，代理變數）",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "mean",
+       "periods": 5
+      },
+      "operator": ">",
+      "right": {
+       "type": "constant",
+       "value": 0.0
+      },
+      "upper": null,
+      "tolerance": null
+     }
+    ]
+   },
+   {
+    "kind": "group",
+    "id": "g7",
+    "label": "⑦ E 逐年增加或維持穩定",
+    "logic": "AND",
+    "negate": false,
+    "children": [
+     {
+      "id": "c7f",
+      "label": "E 每年降幅不超過 10%",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "每年判定 E(t) ≥ 0.9×E(t−1)，即年降幅不超過 10%（0.9 可調）；檢查最近 5 份年報的 4 次年變化。完全符合：4 次皆符合",
+      "kind": "count",
+      "left": {
+       "type": "formula",
+       "expression": "cash - 0.9 * lag(cash, 1)",
+       "unit": "twd_k",
+       "label": "E(t) − 0.9×E(t−1)（≥ 0 代表降幅 ≤ 10%）",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "value",
+       "periods": null
+      },
+      "operator": ">=",
+      "value": 0.0,
+      "periods": 4,
+      "requirement": "all",
+      "min_count": null,
+      "applicable_when": null,
+      "min_applicable": 1
+     },
+     {
+      "id": "c7p",
+      "label": "E 至少 3 次降幅不超過 10%",
+      "type": "soft",
+      "weight": 1.0,
+      "missing_policy": "unknown",
+      "note": "部分符合：最近 4 次年變化中至少 3 次符合（計次，不用中位數）",
+      "kind": "count",
+      "left": {
+       "type": "formula",
+       "expression": "cash - 0.9 * lag(cash, 1)",
+       "unit": "twd_k",
+       "label": "E(t) − 0.9×E(t−1)（≥ 0 代表降幅 ≤ 10%）",
+       "frequency": "annual",
+       "offset": 0,
+       "transform": "value",
+       "periods": null
+      },
+      "operator": ">=",
+      "value": 0.0,
+      "periods": 4,
+      "requirement": "at_least",
+      "min_count": 3,
+      "applicable_when": null,
+      "min_applicable": 1
+     }
+    ]
+   }
+  ]
+ },
+ "scoring": {
+  "soft_mode": "binary",
+  "default_tolerance_ratio": 0.5
+ },
+ "universe": {
+  "industries": [],
+  "markets": [],
+  "exclude_codes": []
+ }
+}

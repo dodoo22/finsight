@@ -21,11 +21,13 @@ class SelectionRule:
     threshold: float | None = None
     top_n: int | None = None
     piotroski_min: int = 8        # baseline: F-Score >= this (all nine signals available)
+    require_complete: bool = False  # only companies whose every condition is evaluable (no missing)
 
     def describe(self) -> str:
-        return {"full": "完全符合所有條件", "pass": "通過全部硬性條件（完全符合＋部分符合）",
+        base = {"full": "完全符合所有條件", "pass": "通過全部硬性條件（完全符合＋部分符合）",
                 "score": f"通過硬性條件且評分 ≥ {self.threshold:g}" if self.threshold is not None else "評分門檻",
                 "top_n": f"通過硬性條件且評分排名前 {self.top_n} 名"}.get(self.mode, self.mode)
+        return base + ("；僅納入所有條件皆可評估的企業" if self.require_complete else "")
 
 
 def universe_filter(ds: Dataset, codes: list[str], industries: list[str] | None, markets: list[str] | None) -> list[str]:
@@ -56,13 +58,53 @@ def score_strategy(ds: Dataset, definition: StrategyDefinition, industries=None,
                      "classification": r["classification"], "hard_status": r["hard_status"], "score": r["score"],
                      "score_coverage": r["score_coverage"], "passed": r["passed"], "failed": r["failed"],
                      "missing": r["missing"], "total": r["total"],
-                     "conditions": {l["id"]: {"status": l["status"], "satisfaction": l["satisfaction"]}
+                     "conditions": {l["id"]: {"status": l["status"], "satisfaction": l["satisfaction"],
+                                              **({"label": l["label"], **_missing_reason(l)} if l["status"] == "missing" else {})}
                                     for l in r["conditions"]},
                      "metrics": _snapshot(ds, c)})
     rows.sort(key=sort_key)
     for k, r in enumerate(rows, start=1):
         r["rank"] = k
     return rows
+
+
+def _missing_reason(leaf: dict) -> dict:
+    side = leaf["right"] if (leaf["left"].get("value") is not None and leaf.get("right")) else leaf["left"]
+    return {"reason": side.get("reason") or "資料不足", "reason_code": side.get("reason_code") or "missing_input"}
+
+
+REASON_GROUP = {"not_applicable": "沒有適用年度（無法評估）", "insufficient_history": "歷史資料期數不足",
+                "insufficient_peers": "同業樣本不足", "invalid_denominator": "分母 ≤ 0，比率不具意義"}
+
+
+def is_complete(row: dict) -> bool:
+    """Every condition evaluable (pass or fail). Missing is never turned into 0 — such rows are left out instead."""
+    return all(c["status"] != "missing" for c in row.get("conditions", {}).values())
+
+
+def completeness_report(rows: list[dict], rule: SelectionRule, baseline: bool = False, limit: int = 300) -> dict:
+    """How many companies the 'all conditions evaluable' option leaves out, and why."""
+    if baseline:
+        return {"enabled": False, "applicable": False}
+    excluded = [r for r in rows if not is_complete(r)]
+    by_cond: dict[str, dict] = {}
+    by_reason: dict[str, int] = {}
+    companies = []
+    for r in excluded:
+        miss = [(cid, c) for cid, c in r["conditions"].items() if c["status"] == "missing"]
+        for cid, c in miss:
+            e = by_cond.setdefault(cid, {"id": cid, "label": c.get("label") or cid, "count": 0})
+            e["count"] += 1
+            key = REASON_GROUP.get(c.get("reason_code") or "", "財報資料缺漏")
+            by_reason[key] = by_reason.get(key, 0) + 1
+        companies.append({"code": r["code"], "name": r["name"], "missing_count": len(miss),
+                          "missing": [{"id": cid, "label": c.get("label") or cid, "reason": c.get("reason")} for cid, c in miss]})
+    companies.sort(key=lambda x: (-x["missing_count"], x["code"]))
+    return {"enabled": rule.require_complete, "applicable": True, "universe": len(rows),
+            "complete": len(rows) - len(excluded), "excluded": len(excluded),
+            "by_condition": sorted(by_cond.values(), key=lambda e: (-e["count"], e["id"])),
+            "by_reason": [{"reason": k, "count": v} for k, v in sorted(by_reason.items(), key=lambda kv: -kv[1])],
+            "companies": companies[:limit]}
 
 
 def score_piotroski(ds: Dataset, industries=None, markets=None, min_f: int = 8) -> list[dict]:
@@ -91,6 +133,8 @@ def score_piotroski(ds: Dataset, industries=None, markets=None, min_f: int = 8) 
 def select(rows: list[dict], rule: SelectionRule, baseline: bool = False) -> list[dict]:
     if baseline:  # the Piotroski baseline always uses its own rule: F >= piotroski_min with nine signals
         return [r for r in rows if r["classification"] == "full"]
+    if rule.require_complete:
+        rows = [r for r in rows if is_complete(r)]
     hard_pass = [r for r in rows if r["classification"] in ("full", "partial")]
     if rule.mode == "full":
         return [r for r in rows if r["classification"] == "full"]

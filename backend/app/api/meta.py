@@ -35,7 +35,7 @@ def dataset_info(ds: Dataset = Depends(dataset_dep), session: Session = Depends(
         **ds.summary(),
         "sync_logs": [{"source": l.source, "status": l.status, "message": l.message, "record_count": l.record_count,
                        "finished_at": l.finished_at.isoformat()} for l in logs],
-        "ai": {"enabled": s.llm_enabled, "model": s.anthropic_model if s.llm_enabled else None,
+        "ai": {"enabled": s.llm_enabled, "model": s.llm_model, "provider": s.llm_label,
                "mode": "llm" if s.llm_enabled else "demo"},
         "sources": DATA_SOURCES,
     }

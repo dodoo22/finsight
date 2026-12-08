@@ -13,8 +13,8 @@ import { allConditions } from "@/lib/rules";
 import type { Condition, StrategyDefinition } from "@/lib/types";
 import { Bars, Lines, useSeriesLegend } from "./charts";
 import {
-  ChartFrame, CompanyLink, DataTable, DEFAULT_SELECTION, Definitions, JobBar, MethodNotes, pickPortfolio, PortfolioFields,
-  ResultHeader, SelectionFields, StrategySelect, type PortfolioValue, type SelectionValue,
+  ChartFrame, CompanyLink, CompletenessNote, DataTable, DEFAULT_SELECTION, Definitions, JobBar, MethodNotes, pickPortfolio,
+  PortfolioFields, ResultHeader, SelectionFields, StrategySelect, type Completeness, type PortfolioValue, type SelectionValue,
 } from "./common";
 
 interface PassRate { id: string; pass: number; fail: number; missing: number; pass_rate: number | null; missing_rate: number | null }
@@ -26,7 +26,8 @@ interface Variant {
   returns?: { total_return_pct: number | null; annualized_pct: number | null; max_drawdown_pct: number | null; volatility_pct: number | null; sharpe: number | null; invested_count: number };
   followup_next?: { year: string | null; roa: number | null; roe: number | null };
 }
-interface CondData { variants: Variant[]; names: Record<string, string>; with_returns: boolean; base_pass_rates: PassRate[]; dataset_as_of: string | null; latest_annual: string }
+interface CondData { variants: Variant[]; names: Record<string, string>; with_returns: boolean; base_pass_rates: PassRate[]; dataset_as_of: string | null; latest_annual: string;
+  completeness?: Completeness }
 
 const KIND: Record<Variant["kind"], string> = { base: "原始", remove: "移除條件", type: "硬／軟互換", threshold: "門檻", trend: "趨勢嚴格度", custom: "自訂" };
 
@@ -174,6 +175,7 @@ export function ConditionsResult({ exp }: { exp: Experiment<CondData> }) {
         原始策略入選 <b className="font-medium text-ink">{base.selected_count}</b> 家（母體 {base.universe_size}）・{period}・共 {r.variants.length - 1} 個變體
         {r.with_returns && base.returns && `・原始策略總報酬 ${pct(base.returns.total_return_pct)}`}
       </div>
+      <CompletenessNote c={r.completeness} asOf={r.dataset_as_of} />
 
       <ChartFrame title="各條件的通過率（原始策略）" unit="%" period={period} source={src} legend={passLegend} subtitle="資料不足另計，不算未通過">
         <Bars horizontal rows={passRows} x="name" series={[{ key: "pass", label: "通過率" }, { key: "missing", label: "資料不足比例" }]} yFmt={(v) => `${v.toFixed(0)}%`} height={Math.max(240, passRows.length * 40)} />

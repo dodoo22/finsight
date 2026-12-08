@@ -30,7 +30,21 @@ def explain_leaf(leaf: dict, metric_key: str | None = None, data_source: str = "
     lv = fmt_value(left.get("value"), unit)
     status = leaf.get("raw_status") or leaf["status"]  # describe the comparison itself first
 
-    if leaf["kind"] == "trend":
+    if leaf["kind"] == "count":
+        d = leaf.get("detail") or {}
+        if status == "missing" and not leaf.get("missing_as_fail"):
+            text = f"{left['description']}：{left.get('reason') or '資料不足'}。此項列為待確認／無法評估，不視為表現不佳。"
+        elif leaf.get("missing_as_fail"):
+            text = f"{left['description']}：{left.get('reason')}，依您的設定「資料不足即排除」，此項視為未通過。"
+        else:
+            mark = {"pass": "✓", "fail": "✗", "na": "不適用", "unknown": "資料不足"}
+            parts = [f"{y['period']} {fmt_value(y.get('value'), unit) if y['status'] != 'na' else ''}{mark[y['status']]}"
+                     for y in d.get("years", [])]
+            scope = f"（適用條件：{d['applicable_rule']}；不適用 {d.get('not_applicable', 0)} 年不計分）" if d.get("applicable_rule") else ""
+            text = (f"{left['description']} {'適用 ' if d.get('applicable_rule') else ''}{d.get('applicable')} 期中有 {d.get('hits')} 期符合「{leaf['operator']} "
+                    f"{fmt_value(d.get('threshold'), unit)}」，要求：{d.get('requirement_text')}{scope}，{STATUS_WORD[status]}條件。"
+                    + ("　明細：" + "；".join(parts) if parts else ""))
+    elif leaf["kind"] == "trend":
         d = leaf.get("detail") or {}
         if status == "missing" and not leaf.get("missing_as_fail"):
             text = f"{left['description']}：資料不足（{left.get('reason') or '缺少部分期間'}），無法判斷是否{DIRECTION_LABEL[leaf['direction']]}。此項列為待確認，不視為表現不佳。"

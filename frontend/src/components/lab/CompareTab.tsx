@@ -19,6 +19,7 @@ interface StratResult {
   characteristics: Record<string, St>; portfolio: Portfolio;
   followup: { base_year: string; years: string[]; summary: Record<string, Record<string, St>> };
   pit?: { latest_annual: string; latest_annual_available_on: string }; universe_size?: number;
+  completeness?: { enabled: boolean; applicable: boolean; universe?: number; excluded?: number };
   positions: { code: string; name: string; score: number | null; return_pct: number | null; excluded: string | null }[];
 }
 interface CompareData {
@@ -142,6 +143,8 @@ export function CompareResult({ exp }: { exp: Experiment<CompareData> }) {
         { key: "vol", label: "波動率", align: "right", value: (s) => s.portfolio?.volatility_pct, render: (s) => s.portfolio?.volatility_pct === null ? "—" : `${num(s.portfolio?.volatility_pct, 1)}%` },
         { key: "sh", label: "Sharpe", align: "right", value: (s) => s.portfolio?.sharpe, render: (s) => num(s.portfolio?.sharpe) },
         { key: "rule", label: "入選方式", render: (s) => <span className="text-xs text-ink-3">{s.selection_rule}</span> },
+        { key: "inc", label: "條件不完整", align: "right", value: (s) => s.completeness?.excluded ?? null,
+          render: (s) => s.completeness?.applicable ? <span className="text-xs text-ink-3" title={s.completeness.enabled ? "已排除" : "未排除，分數只以可評估條件計算"}>{s.completeness.excluded ?? 0} 家{s.completeness.enabled ? "（已排除）" : ""}</span> : <span className="text-xs text-ink-3">—</span> },
       ]} />
       <div className="text-[13px] text-ink-3">
         大盤（{r.benchmark.label}）：{r.benchmark.available ? `總報酬 ${pct(r.benchmark.total_return_pct)}・年化 ${pct(r.benchmark.annualized_pct)}・最大回撤 ${pct(r.benchmark.max_drawdown_pct)}` : `無法取得——${r.benchmark.reason}`}

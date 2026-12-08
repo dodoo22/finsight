@@ -110,26 +110,37 @@ function exportChart(host: HTMLElement | null, info: FrameInfo, format: "svg" | 
   img.src = URL.createObjectURL(blob);
 }
 
-export function ChartFrame({ title, subtitle, unit, source, period, legend, children, actions, className }:
-  FrameInfo & { subtitle?: ReactNode; children: ReactNode; actions?: ReactNode; className?: string }) {
+export function ChartFrame({ title, subtitle, unit, source, period, legend, children, actions, className, headline }:
+  FrameInfo & { subtitle?: ReactNode; children: ReactNode; actions?: ReactNode; className?: string;
+    /** the chart's takeaway as a big number + caption above the plot */
+    headline?: { value: ReactNode; caption: ReactNode } }) {
   const ref = useRef<HTMLDivElement>(null);
   const info = { title, unit, source, period, legend };
   return (
     <section className={cn("pane", className)}>
-      <header className="flex items-start justify-between gap-2 px-5 pt-4">
+      <header className="flex items-start justify-between gap-6 px-5 pt-4">
         <div className="min-w-0">
-          <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
-          <p className="mt-0.5 text-xs text-ink-3">
+          <h3 className="text-[14.5px] font-semibold text-ink">{title}</h3>
+          <p className="mt-1 text-xs leading-relaxed text-ink-3">
             {[unit && `單位：${unit}`, period && `期間：${period}`].filter(Boolean).join("・")}
             {subtitle && <>{unit || period ? "・" : ""}{subtitle}</>}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {actions}
-          <Button size="sm" variant="ghost" onClick={() => exportChart(ref.current, info, "svg")} title="下載 SVG"><Download className="h-3.5 w-3.5" />SVG</Button>
-          <Button size="sm" variant="ghost" onClick={() => exportChart(ref.current, info, "png")} title="下載 PNG"><Download className="h-3.5 w-3.5" />PNG</Button>
+          <span className="inline-flex items-center rounded-full bg-well p-0.5 text-[11.5px] text-ink-3">
+            <Download className="mx-1.5 h-3 w-3" aria-hidden="true" />
+            <button type="button" onClick={() => exportChart(ref.current, info, "svg")} title="下載 SVG" className="rounded-full px-2 py-0.5 transition-colors hover:bg-glass hover:text-ink">SVG</button>
+            <button type="button" onClick={() => exportChart(ref.current, info, "png")} title="下載 PNG" className="rounded-full px-2 py-0.5 transition-colors hover:bg-glass hover:text-ink">PNG</button>
+          </span>
         </div>
       </header>
+      {headline && (
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 pt-4">
+          <span className="tabular text-[32px] font-light leading-none tracking-[-0.01em] text-ink">{headline.value}</span>
+          <span className="text-[12.5px] text-ink-3">{headline.caption}</span>
+        </div>
+      )}
       <div ref={ref} className="px-3 pb-4 pt-2 text-ink">{children}</div>
     </section>
   );
@@ -432,7 +443,10 @@ export function StrategySelect({ meta, value, onChange, allowBaseline = true, la
   );
 }
 
-export interface SelectionValue { mode: "full" | "pass" | "score" | "top_n"; threshold?: number | null; top_n?: number | null; piotroski_min: number }
+export interface SelectionValue {
+  mode: "full" | "pass" | "score" | "top_n"; threshold?: number | null; top_n?: number | null; piotroski_min: number;
+  require_complete?: boolean;
+}
 
 export function SelectionFields({ value, onChange, piotroski }: { value: SelectionValue; onChange: (v: SelectionValue) => void; piotroski?: boolean }) {
   return (
@@ -455,6 +469,13 @@ export function SelectionFields({ value, onChange, piotroski }: { value: Selecti
           <Input type="number" min={1} max={500} value={value.top_n ?? 20} onChange={(e) => onChange({ ...value, top_n: Number(e.target.value) })} />
         </Field>
       )}
+      <div className="flex flex-col justify-end gap-1 pb-1 text-[13px] text-ink-2">
+        <label className="flex items-center gap-2" title="缺失條件不計入評分分母，資料不完整的企業可能取得偏高的分數；勾選後只納入每一項條件都能判定的企業（缺失不會被當成 0 分）">
+          <input type="checkbox" checked={!!value.require_complete} onChange={(e) => onChange({ ...value, require_complete: e.target.checked })} />
+          僅納入所有條件皆可評估的企業
+        </label>
+        <span className="text-[12px] text-ink-3">結果會列出排除家數與原因；不適用 Piotroski 基準</span>
+      </div>
       {piotroski && (
         <Field label="Piotroski 入選門檻（F ≥）" hint="只用於 Piotroski 基準">
           <Input type="number" min={0} max={9} value={value.piotroski_min} onChange={(e) => onChange({ ...value, piotroski_min: Number(e.target.value) })} />
@@ -509,6 +530,43 @@ export function pickPortfolio(init?: Record<string, unknown>): PortfolioValue {
   return out as unknown as PortfolioValue;
 }
 export const DEFAULT_SELECTION: SelectionValue = { mode: "full", threshold: 60, top_n: 20, piotroski_min: 8 };
+
+export interface Completeness {
+  enabled: boolean; applicable: boolean; universe?: number; complete?: number; excluded?: number;
+  by_condition?: { id: string; label: string; count: number }[]; by_reason?: { reason: string; count: number }[];
+  companies?: { code: string; name: string; missing_count: number; missing: { id: string; label: string; reason: string | null }[] }[];
+}
+
+/** Companies left out (or that would be left out) by "only companies whose every condition is evaluable". */
+export function CompletenessNote({ c, asOf }: { c?: Completeness | null; asOf?: string | null }) {
+  if (!c || !c.applicable || !c.universe) return null;
+  const head = c.enabled
+    ? <>已啟用「僅納入所有條件皆可評估的企業」：母體 {c.universe.toLocaleString()} 家中排除 <b className="font-medium text-ink">{(c.excluded ?? 0).toLocaleString()}</b> 家，納入 {(c.complete ?? 0).toLocaleString()} 家。</>
+    : <>母體 {c.universe.toLocaleString()} 家中有 {(c.excluded ?? 0).toLocaleString()} 家至少一項條件無法評估（未啟用排除；其分數只以可評估的條件計算）。</>;
+  return (
+    <div className="rounded-lg bg-well px-4 py-2.5 text-[13px] text-ink-2">
+      <div>{head}</div>
+      {!!c.excluded && (
+        <div className="mt-1 text-[12px] text-ink-3">
+          原因：{(c.by_reason ?? []).map((r) => `${r.reason} ${r.count} 項次`).join("、")}
+          {c.by_condition?.length ? <>・最常無法評估的條件：{c.by_condition.slice(0, 5).map((e) => `${e.label}（${e.count} 家）`).join("、")}</> : null}
+        </div>
+      )}
+      {!!c.companies?.length && (
+        <details className="mt-1.5">
+          <summary className="cursor-pointer text-[12px] text-ink-3">{c.enabled ? "被排除的企業" : "條件不完整的企業"}（列出前 {c.companies.length} 家）</summary>
+          <ul className="mt-1 max-h-64 space-y-0.5 overflow-auto text-[12px]">
+            {c.companies.map((x) => (
+              <li key={x.code}>
+                <CompanyLink code={x.code} name={x.name} asOf={asOf} />：{x.missing.map((m) => `${m.label}（${m.reason ?? "資料不足"}）`).join("；")}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
 
 export function Insufficient({ n, min }: { n: number; min: number }) {
   return <Badge tone="warn">入選 {n} 家，少於 {min} 家：統計結果不穩定，未補入其他企業</Badge>;

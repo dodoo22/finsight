@@ -21,8 +21,8 @@ class ParseBody(BaseModel):
 def status():
     s = get_settings()
     return {"enabled": s.llm_enabled, "mode": "llm" if s.llm_enabled else "demo",
-            "model": s.anthropic_model if s.llm_enabled else None,
-            "message": None if s.llm_enabled else "未設定 ANTHROPIC_API_KEY：使用示範模式（規則式解析，非 AI）"}
+            "model": s.llm_model, "provider": s.llm_label,
+            "message": None if s.llm_enabled else "未設定 GEMINI_API_KEY 或 ANTHROPIC_API_KEY：使用示範模式（規則式解析，非 AI）"}
 
 
 @router.post("/parse")

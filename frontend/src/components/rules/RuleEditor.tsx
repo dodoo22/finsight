@@ -6,11 +6,11 @@ import { Badge, Button, cn, Input, Select, Tabs } from "@/components/ui";
 import { UNIT_LABEL } from "@/lib/format";
 import { useMeta } from "@/lib/providers";
 import {
-  addChild, BENCHMARKS, DIRECTIONS, newCompare, newGroup, newTrend, OPERATORS, TRANSFORMS, updateNode,
+  addChild, BENCHMARKS, COUNT_REQUIREMENTS, DIRECTIONS, newCompare, newGroup, newTrend, OPERATORS, TRANSFORMS, updateNode,
 } from "@/lib/rules";
 import type {
   CompareCondition, Condition, Group, Issue, LeftOperand, MetricDef, RightOperand, RuleNode, StrategyDefinition,
-  TrendCondition,
+  CountCondition, TrendCondition,
 } from "@/lib/types";
 
 export type CondStats = Record<string, { pass: number; fail: number; missing: number }>;
@@ -240,6 +240,8 @@ function ConditionView({ cond, ctx }: { cond: Condition; ctx: Ctx }) {
             </Select>
             <RightEditor cond={cond} unit={unit} onChange={(c) => set({ ...c, label: null })} />
           </>
+        ) : cond.kind === "count" ? (
+          <CountEditor cond={cond} onChange={(c) => set({ ...c, label: null })} />
         ) : (
           <TrendEditor cond={cond} onChange={(c) => set({ ...c, label: null })} />
         )}
@@ -317,6 +319,47 @@ function TrendEditor({ cond, onChange }: { cond: TrendCondition; onChange: (c: T
           <option value="sequential">季對季</option>
           <option value="yoy">年對年</option>
         </Select>
+      )}
+    </>
+  );
+}
+
+const COUNT_OPS = OPERATORS.filter((o) => [">", ">=", "<", "<="].includes(o.v));
+
+function CountEditor({ cond, onChange }: { cond: CountCondition; onChange: (c: CountCondition) => void }) {
+  const app = cond.applicable_when;
+  return (
+    <>
+      <LeftEditor op={cond.left} allowTransform={false} onChange={(left) => onChange({ ...cond, left })} />
+      <Select value={cond.operator} className="w-16" onChange={(e) => onChange({ ...cond, operator: e.target.value as CountCondition["operator"] })}>
+        {COUNT_OPS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+      </Select>
+      <Input type="number" step="any" value={cond.value} className="w-20" onChange={(e) => onChange({ ...cond, value: Number(e.target.value) })} />
+      <span className="text-xs text-ink-3">最近</span>
+      <Input type="number" min={1} max={10} value={cond.periods} className="w-14"
+        onChange={(e) => onChange({ ...cond, periods: Math.max(1, Number(e.target.value) || 1) })} />
+      <span className="text-xs text-ink-3">期逐期判定，</span>
+      <Select value={cond.requirement} className="w-28" onChange={(e) => onChange({ ...cond, requirement: e.target.value as CountCondition["requirement"], min_count: e.target.value === "at_least" ? cond.min_count ?? cond.periods : null })}>
+        {COUNT_REQUIREMENTS.map((r) => <option key={r.v} value={r.v}>{r.label}</option>)}
+      </Select>
+      {cond.requirement === "at_least" && (
+        <>
+          <Input type="number" min={1} max={cond.periods} value={cond.min_count ?? cond.periods} className="w-14"
+            onChange={(e) => onChange({ ...cond, min_count: Number(e.target.value) || 1 })} />
+          <span className="text-xs text-ink-3">期</span>
+        </>
+      )}
+      {app && (
+        <span className="flex w-full flex-wrap items-center gap-1.5 pl-[78px] text-xs text-ink-3">
+          只計入適用期間：
+          <LeftEditor op={app.left} allowTransform={false} onChange={(left) => onChange({ ...cond, applicable_when: { ...app, left } })} />
+          <Select value={app.operator} className="w-16" onChange={(e) => onChange({ ...cond, applicable_when: { ...app, operator: e.target.value as CountCondition["operator"] } })}>
+            {COUNT_OPS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+          </Select>
+          <Input type="number" step="any" value={app.value} className="w-20"
+            onChange={(e) => onChange({ ...cond, applicable_when: { ...app, value: Number(e.target.value) } })} />
+          <span>（不成立的期間標記為不適用；沒有適用期間則無法評估）</span>
+        </span>
       )}
     </>
   );

@@ -1,4 +1,4 @@
-// Types mirror backend/app/rules/schema.py (rule schema v1.0) and API payloads.
+// Types mirror backend/app/rules/schema.py (rule schema v1.1) and API payloads.
 
 export type Frequency = "annual" | "quarterly";
 export type Transform = "value" | "mean" | "median" | "min" | "max" | "stdev" | "cagr" | "change" | "pct_change";
@@ -33,10 +33,17 @@ export interface TrendCondition extends CondBase {
   kind: "trend"; left: LeftOperand; direction: "increasing" | "decreasing" | "non_decreasing" | "non_increasing";
   periods: number; min_count?: number | null; basis?: "sequential" | "yoy";
 }
+export interface CountApplicability { left: LeftOperand; operator: ">" | ">=" | "<" | "<="; value: number; label?: string | null }
+/** Per-period test counted over the latest N periods (schema 1.1). Not-applicable periods are neither pass nor fail. */
+export interface CountCondition extends CondBase {
+  kind: "count"; left: LeftOperand; operator: ">" | ">=" | "<" | "<="; value: number; periods: number;
+  requirement: "all" | "majority" | "at_least"; min_count?: number | null;
+  applicable_when?: CountApplicability | null; min_applicable?: number;
+}
 export interface Group {
   kind: "group"; id: string; label?: string | null; logic: "AND" | "OR"; negate?: boolean; children: RuleNode[];
 }
-export type Condition = CompareCondition | TrendCondition;
+export type Condition = CompareCondition | TrendCondition | CountCondition;
 export type RuleNode = Group | Condition;
 
 export interface StrategyDefinition {

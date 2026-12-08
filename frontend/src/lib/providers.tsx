@@ -8,7 +8,7 @@ import type { DatasetSummary, MetricDef } from "./types";
 interface Meta {
   metrics: MetricDef[];
   byKey: Record<string, MetricDef>;
-  dataset: (DatasetSummary & { ai: { enabled: boolean; model: string | null; mode: string }; sync_logs: unknown[] }) | null;
+  dataset: (DatasetSummary & { ai: { enabled: boolean; model: string | null; provider?: string | null; mode: string }; sync_logs: unknown[] }) | null;
   error: string | null;
 }
 

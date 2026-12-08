@@ -33,6 +33,7 @@ from app.rules.schema import (
     CompareCondition,
     Condition,
     ConstantOperand,
+    CountCondition,
     FormulaOperand,
     Group,
     MetricOperand,
@@ -329,7 +330,12 @@ class RuleEngine:
         ck = (cond.id, code)
         if ck in self._leaf_cache:
             return self._leaf_cache[ck]
-        res = self._compare(cond, code) if isinstance(cond, CompareCondition) else self._trend(cond, code)
+        if isinstance(cond, CompareCondition):
+            res = self._compare(cond, code)
+        elif isinstance(cond, CountCondition):
+            res = self._count(cond, code)
+        else:
+            res = self._trend(cond, code)
         res.raw_status = res.status
         if self.negated.get(cond.id) and res.status != "missing":
             # Effective status for the strategy: the condition sits under NOT.
@@ -356,6 +362,8 @@ class RuleEngine:
             name += f" {left.periods} 期{TRANSFORM_LABEL[left.transform]}"
         if isinstance(cond, TrendCondition):
             return f"{name} 最近 {cond.periods} 次{DIRECTION_LABEL[cond.direction]}"
+        if isinstance(cond, CountCondition):
+            return f"{name} {cond.operator} {_fmt(cond.value, operand_unit(left))}：{count_requirement_text(cond)}"
         r = cond.right
         unit = operand_unit(left)
         if isinstance(r, ConstantOperand):
@@ -437,6 +445,76 @@ class RuleEngine:
             res.satisfaction = 0.0 if self.d.scoring.soft_mode == "binary" else hits / cond.periods
         return res
 
+    def _count(self, cond: CountCondition, code: str) -> LeafResult:
+        op = cond.left
+        freq = op.frequency
+        base = self.ds.latest_index(freq) - op.offset
+        idxs = list(range(base - cond.periods + 1, base + 1))  # oldest .. latest; lag() only looks backwards
+        labels = [self.ds.label_at(freq, i) or "?" for i in idxs]
+        unit = operand_unit(op)
+        app = cond.applicable_when
+        years = []
+        for i, lbl in zip(idxs, labels):
+            y = {"period": lbl, "value": None, "applicable_value": None, "status": None, "reason": None}
+            if app is not None:
+                ap = self._series_point(app.left, code, i)
+                y["applicable_value"] = ap.value
+                if ap.value is None:
+                    y["applicable"] = None
+                else:
+                    y["applicable"] = compare_values(ap.value, app.operator, app.value)
+                    if not y["applicable"]:
+                        y["status"] = "na"
+                        years.append(y)
+                        continue
+            p = self._series_point(op, code, i)
+            y["value"] = p.value
+            if p.value is None or (app is not None and y["applicable"] is None):
+                y["status"] = "unknown"
+                y["reason"] = p.reason if p.value is None else "適用條件所需資料不足"
+                y["applicable_unknown"] = app is not None and y["applicable"] is None
+            else:
+                y["status"] = "pass" if compare_values(p.value, cond.operator, cond.value) else "fail"
+            years.append(y)
+
+        hits = sum(y["status"] == "pass" for y in years)
+        fails = sum(y["status"] == "fail" for y in years)
+        na = sum(y["status"] == "na" for y in years)
+        unk_app = [y for y in years if y["status"] == "unknown" and y.get("applicable_unknown")]
+        unk_test = [y for y in years if y["status"] == "unknown" and not y.get("applicable_unknown")]
+        # three-valued: try every way the unknown periods could turn out; decided only if all agree
+        outcomes = set()
+        for a in range(len(unk_test) + 1):  # a of the test-unknown periods pass
+            for b in range(len(unk_app) + 1):  # b of the applicability-unknown periods pass ...
+                for c in range(len(unk_app) - b + 1):  # ... c fail, the rest not applicable
+                    outcomes.add(count_outcome(cond, hits + a + b, fails + len(unk_test) - a + c))
+        n_app = hits + fails
+        required = count_required(cond, n_app)
+        desc = f"{operand_name(op)} {labels[0]}–{labels[-1]}"
+        left = OperandValue(None, desc, unit, labels, {"series": {y["period"]: y["value"] for y in years}})
+        res = LeafResult(cond.id, self.default_label(cond), "count", cond.type, cond.weight, "missing", left,
+                         operator=cond.operator)
+        res.detail = {"years": years, "hits": hits, "applicable": n_app, "not_applicable": na,
+                      "unknown": len(unk_app) + len(unk_test), "required": required, "periods": cond.periods,
+                      "requirement": cond.requirement, "requirement_text": count_requirement_text(cond),
+                      "threshold": cond.value, "applicable_rule": count_applicability_text(cond)}
+        if outcomes == {"pass"} or outcomes == {"fail"}:
+            res.status = outcomes.pop()
+            left.value = float(hits)
+            res.satisfaction = 1.0 if res.status == "pass" else (
+                0.0 if self.d.scoring.soft_mode == "binary" else (hits / n_app if n_app else 0.0))
+            return res
+        if outcomes == {"na"}:
+            left.reason = (f"{labels[0]}–{labels[-1]} 沒有適用年度（{count_applicability_text(cond)}不成立），無法評估"
+                           if na == len(years) else
+                           f"{labels[0]}–{labels[-1]} 適用年度少於 {cond.min_applicable} 年，無法評估")
+            left.reason_code = "not_applicable"
+            return res
+        bad = [y for y in years if y["status"] == "unknown"]
+        left.reason = "；".join(f"{y['period']}：{y['reason'] or '資料不足'}" for y in bad[:3]) or "資料不足"
+        left.reason_code = "missing_input"
+        return res
+
     # ---------------------------------------------------------------- tree logic
     def combine(self, node, code: str, overrides: dict[str, str | None] | None = None) -> str | None:
         """Hard-logic status for a node: pass | fail | missing | None (neutral)."""
@@ -486,8 +564,40 @@ def compare_values(lv: float, op: str, rv: float, upper: float | None = None) ->
     raise ValueError(op)
 
 
+def count_required(cond: CountCondition, n_applicable: int) -> int:
+    if cond.requirement == "all":
+        return n_applicable
+    if cond.requirement == "majority":
+        return n_applicable // 2 + 1
+    return cond.min_count or cond.periods
+
+
+def count_outcome(cond: CountCondition, hits: int, fails: int) -> str:
+    n = hits + fails
+    if n < cond.min_applicable:
+        return "na"
+    return "pass" if hits >= count_required(cond, n) else "fail"
+
+
+def count_requirement_text(cond: CountCondition) -> str:
+    scope = "適用年度" if cond.applicable_when is not None else "各期"
+    if cond.requirement == "all":
+        return f"最近 {cond.periods} 期{scope}全部符合"
+    if cond.requirement == "majority":
+        return f"最近 {cond.periods} 期{scope}過半數符合"
+    return f"最近 {cond.periods} 期至少 {cond.min_count or cond.periods} 期符合"
+
+
+def count_applicability_text(cond: CountCondition) -> str | None:
+    a = cond.applicable_when
+    if a is None:
+        return None
+    return a.label or f"{operand_name(a.left)} {a.operator} {a.value:g}"
+
+
 def fmt_value(v: float | None, unit: str | None) -> str:
     return _fmt(v, unit)
 
 
-__all__ = ["RuleEngine", "LeafResult", "OperandValue", "compare_values", "fmt_value", "UNIT_LABEL"]
+__all__ = ["RuleEngine", "LeafResult", "OperandValue", "compare_values", "count_outcome", "count_required", "fmt_value",
+           "UNIT_LABEL"]

@@ -9,8 +9,8 @@ import { useApi } from "@/lib/hooks";
 import { num, pct, pval, useLabJob, type Experiment, type LabMeta, type Stat as St, type StrategyRef } from "@/lib/lab";
 import { Bars, Lines, ScoreScatter, SimpleBars, useSeriesLegend } from "./charts";
 import {
-  ChartFrame, CompanyLink, DataTable, DEFAULT_SELECTION, pickPortfolio, Definitions, JobBar, MethodNotes, PortfolioFields,
-  ResultHeader, SelectionFields, StrategySelect, useCompanyDrawer, type PortfolioValue, type SelectionValue,
+  ChartFrame, CompanyLink, CompletenessNote, DataTable, DEFAULT_SELECTION, pickPortfolio, Definitions, JobBar, MethodNotes, PortfolioFields,
+  ResultHeader, SelectionFields, StrategySelect, useCompanyDrawer, type Completeness, type PortfolioValue, type SelectionValue,
 } from "./common";
 
 // ---------------------------------------------------------------- result types
@@ -34,7 +34,7 @@ interface PeriodResult {
   ok: boolean; error?: string; period: { start: string; end: string };
   pit: { as_of: string; latest_annual: string; latest_quarter: string | null; latest_annual_available_on: string; announce_rule: string };
   universe_size: number; selected_count: number; selection_rule: string; classification_counts: Record<string, number>;
-  selected: SelRow[]; portfolio: Portfolio; benchmark: Bench;
+  selected: SelRow[]; portfolio: Portfolio; benchmark: Bench; completeness?: Completeness;
   followup: { base_year: string; years: string[]; summary: Record<string, Record<string, St>>; note: string | null };
   industry_distribution: { industry: string; count: number }[];
   population?: {
@@ -257,6 +257,7 @@ function PeriodDetail({ p, source }: { p: PeriodResult; source: string }) {
         {p.selection_rule}・母體 {p.universe_size.toLocaleString()} 家：完全符合 {p.classification_counts.full ?? 0}、部分符合 {p.classification_counts.partial ?? 0}、
         資料不足 {p.classification_counts.insufficient ?? 0}、不符合 {p.classification_counts.fail ?? 0}
       </div>
+      <CompletenessNote c={p.completeness} asOf={p.pit.as_of} />
       <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="入選／實際投入" value={`${p.selected_count} / ${pf.invested_count}`} sub={pf.excluded_count ? `${pf.excluded_count} 家無股價未投入` : "全部投入"} />
         <Stat label="總報酬" value={pct(pf.total_return_pct)} sub={`${pf.days} 天`} />

@@ -59,6 +59,10 @@ export function newTrend(metric = "revenue"): TrendCondition {
   };
 }
 
+export const COUNT_REQUIREMENTS = [
+  { v: "all", label: "全部符合" }, { v: "majority", label: "過半數符合" }, { v: "at_least", label: "至少 K 期符合" },
+] as const;
+
 export function newGroup(logic: "AND" | "OR" = "OR"): Group {
   return { kind: "group", id: newId("g"), logic, negate: false, children: [] };
 }

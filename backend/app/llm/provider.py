@@ -30,8 +30,12 @@ def get_provider() -> LLMProvider | None:
     from app.config import get_settings
 
     s = get_settings()
-    if not s.llm_enabled:
-        return None
-    from app.llm.claude_provider import ClaudeProvider
+    if s.active_llm == "gemini":
+        from app.llm.gemini_provider import GeminiProvider
 
-    return ClaudeProvider(api_key=s.anthropic_api_key, model=s.anthropic_model, effort=s.llm_effort)
+        return GeminiProvider(api_key=s.gemini_api_key, model=s.gemini_model)
+    if s.active_llm == "claude":
+        from app.llm.claude_provider import ClaudeProvider
+
+        return ClaudeProvider(api_key=s.anthropic_api_key, model=s.anthropic_model, effort=s.llm_effort)
+    return None

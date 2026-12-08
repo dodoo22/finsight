@@ -6,7 +6,9 @@ A strategy is a tree:
       └─ root: Group(logic=AND|OR, negate)
             ├─ Group ...                       (nested, max depth 5)
             ├─ CompareCondition  left <op> right
-            └─ TrendCondition    metric increases/decreases over N periods
+            ├─ TrendCondition    metric increases/decreases over N periods
+            └─ CountCondition    count the periods (of the latest N) whose value passes a per-period test,
+                                 optionally only over "applicable" periods
 
 Operands
     metric    — a registered indicator (see indicators/registry.py), optionally transformed over a
@@ -25,7 +27,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"  # 1.1: CountCondition (kind="count")
 
 Frequency = Literal["annual", "quarterly"]
 Transform = Literal["value", "mean", "median", "min", "max", "stdev", "cagr", "change", "pct_change"]
@@ -108,6 +110,35 @@ class TrendCondition(_ConditionBase):
         "sequential", description="季資料：sequential=與上一季比較，yoy=與去年同季比較")
 
 
+class CountApplicability(_Base):
+    """A per-period rule deciding whether a period counts at all (e.g. 'the prior year had a net investment outflow')."""
+    left: LeftOperand
+    operator: Literal[">", ">=", "<", "<="]
+    value: float = 0
+    label: str | None = Field(None, max_length=120)
+
+
+class CountCondition(_ConditionBase):
+    """Per-period test counted over the latest N periods.
+
+    For each of the latest ``periods`` periods: if ``applicable_when`` is set and false → not applicable
+    (neither pass nor fail); otherwise the period passes when ``left <operator> value``.
+    requirement: all — every applicable period passes; majority — more than half of the applicable periods
+    (⌊n/2⌋+1); at_least — at least ``min_count`` passing periods. Fewer than ``min_applicable`` applicable
+    periods → missing（無法評估）. Missing inputs are handled three-valued: the result is pass / fail only if
+    it is the same for every possible value of the missing periods.
+    """
+    kind: Literal["count"] = "count"
+    left: LeftOperand
+    operator: Literal[">", ">=", "<", "<="]
+    value: float = 0
+    periods: int = Field(ge=1, le=10, description="檢查最近 N 期（每期各自判定）")
+    requirement: Literal["all", "majority", "at_least"] = "all"
+    min_count: int | None = Field(None, ge=1, le=10, description="requirement=at_least 時至少幾期符合")
+    applicable_when: CountApplicability | None = Field(None, description="適用條件；不成立的期間標記為不適用，不計分")
+    min_applicable: int = Field(1, ge=1, le=10, description="適用期數少於此值時列為無法評估")
+
+
 class Group(_Base):
     kind: Literal["group"] = "group"
     id: str = Field(min_length=1, max_length=40)
@@ -117,7 +148,7 @@ class Group(_Base):
     children: list["Node"] = Field(default_factory=list)
 
 
-Node = Annotated[Union[Group, CompareCondition, TrendCondition], Field(discriminator="kind")]
+Node = Annotated[Union[Group, CompareCondition, TrendCondition, CountCondition], Field(discriminator="kind")]
 Group.model_rebuild()
 
 
@@ -140,7 +171,7 @@ class StrategyDefinition(_Base):
     universe: Universe = Field(default_factory=Universe)
 
 
-Condition = Union[CompareCondition, TrendCondition]
+Condition = Union[CompareCondition, TrendCondition, CountCondition]
 
 
 def iter_conditions(node: Group | Condition, depth: int = 0):

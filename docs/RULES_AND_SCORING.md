@@ -2,22 +2,23 @@
 
 本文件公開系統如何把一份「分析策略」變成每家公司的判定與分數。所有計算都在後端 `backend/app/rules/engine.py` 與 `backend/app/screening/ranking.py`，可由 `backend/tests/` 驗證。
 
-## 1. 策略格式（Rule Schema v1.0）
+## 1. 策略格式（Rule Schema v1.1）
 
 完整 JSON Schema：`GET /api/meta/rule-schema`（由 Pydantic 模型 `backend/app/rules/schema.py` 產生）。
 
 ```
 StrategyDefinition
-  ├─ schema_version: "1.0"
+  ├─ schema_version: "1.1"   （1.1 新增 CountCondition；1.0 的策略不需修改即可沿用）
   ├─ root: Group(logic = AND | OR, negate = NOT)
   │     ├─ Group …                         巢狀群組，最多 5 層
   │     ├─ CompareCondition   left <op> right
-  │     └─ TrendCondition     指標在最近 N 次變化中的方向
+  │     ├─ TrendCondition     指標在最近 N 次變化中的方向
+  │     └─ CountCondition     最近 N 期逐期判定，計算符合次數（可設適用條件）
   ├─ scoring:  { soft_mode: linear | binary, default_tolerance_ratio: 0.5 }
   └─ universe: { industries: [], markets: [], exclude_codes: [] }
 ```
 
-每個條件（Compare / Trend）共同欄位：
+每個條件（Compare / Trend / Count）共同欄位：
 
 | 欄位 | 說明 |
 |---|---|
@@ -38,6 +39,18 @@ StrategyDefinition
 運算子：`> >= < <= == != between`（`between` 的下限放在 `right`、上限放在 `upper`）。
 
 趨勢條件：`direction` = increasing / decreasing / non_decreasing / non_increasing，`periods` = 檢查最近 N 次變化（需要 N+1 期資料），`min_count` = 至少幾次符合（未設定 = 每次都要符合），季資料可選 `basis` = sequential（與上一季）或 yoy（與去年同季）。
+
+計次條件（`kind = "count"`）：對最近 `periods` 期**逐期**判定 `left <operator> value`（`left` 不可加轉換，可用含 `lag()` 的公式；`lag` 只往前取，不會用到未來期間），再直接計算符合次數，不使用平均或中位數代替。
+
+| 欄位 | 說明 |
+|---|---|
+| `operator`、`value` | 每期的判定：`> >= < <=` 與門檻 |
+| `periods` | 檢查最近 N 期（1–10） |
+| `requirement` | `all`：所有適用期間都符合；`majority`：適用期間中過半數符合（⌊n/2⌋+1 次）；`at_least`：至少 `min_count` 期符合 |
+| `applicable_when` | 選填的適用條件 `{left, operator, value}`。不成立的期間標記為**不適用**：不算符合也不算不符合，不會自動給分 |
+| `min_applicable` | 適用期數少於此值（預設 1）→ 該條件為 missing「無法評估」（`reason_code = not_applicable`） |
+
+缺值時採三值處理：把缺資料的期間代入所有可能（符合／不符合／不適用），結果都相同才判定 pass 或 fail，否則為 missing。例如「至少 3 期」已有 3 期符合 → pass；已有 2 期不符合（4 期中）→ fail。同一組嚴格／寬鬆條件只要適用條件相同、寬鬆的次數要求較低（all ⇒ majority；all ⇒ at_least），嚴格成立時寬鬆必然成立。軟性評分：binary 模式符合 1、不符合 0；linear 模式不符合時給「符合次數 ÷ 適用期數」。
 
 ## 2. 單一條件的判定（三值）
 

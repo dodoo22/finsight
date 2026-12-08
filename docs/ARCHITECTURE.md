@@ -37,7 +37,7 @@ LLM 的輸出永遠只是「提案」：前端顯示後由使用者確認才加�
 
 ### LLM Provider
 
-`backend/app/llm/provider.py` 定義 `LLMProvider` 介面（`complete_json(system, messages, schema)`、`complete_text(system, messages)`）。目前實作 `ClaudeProvider`（`anthropic` SDK，結構化輸出 + adaptive thinking），日後可新增其他 Provider 而不影響其他模組。未設定 `ANTHROPIC_API_KEY` 時 `get_provider()` 回傳 `None`，系統改用示範解析器與規則式摘要，畫面明確標示「非 AI」。
+`backend/app/llm/provider.py` 定義 `LLMProvider` 介面（`complete_json(system, messages, schema)`、`complete_text(system, messages)`）。目前實作 `GeminiProvider`（Gemini API REST，經 `httpx`；`responseJsonSchema` 結構化輸出，被拒時改以提示要求 JSON）與 `ClaudeProvider`（`anthropic` SDK，結構化輸出 + adaptive thinking）。`LLM_PROVIDER` 指定使用哪個；留空時有哪把 Key 就用哪個（Gemini 優先）。兩者都不設定時 `get_provider()` 回傳 `None`，系統改用示範解析器與規則式摘要，畫面明確標示「非 AI」。
 
 ## 資料流程：從一句話到排序結果
 

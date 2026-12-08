@@ -13,7 +13,7 @@ from app.indicators.dataset import Dataset
 from app.lab import portfolio, stats
 from app.lab.backtest import followup
 from app.lab.pit import pit_dataset
-from app.lab.selection import SelectionRule, score_strategy, select
+from app.lab.selection import SelectionRule, completeness_report, score_strategy, select
 from app.rules.schema import StrategyDefinition
 
 DEFAULT_MULTIPLIERS = [0.5, 0.75, 1.0, 1.25, 1.5]
@@ -134,6 +134,7 @@ def run(full: Dataset, base_def: dict, cfg: dict, selection: SelectionRule, as_o
         pass_rates = _pass_rates(rows)
         item = {**{x: spec.get(x) for x in ("key", "name", "kind", "condition_id", "value", "base_value")},
                 "error": None, "selected_count": len(sel), "universe_size": len(rows),
+                "completeness": {k2: v2 for k2, v2 in completeness_report(rows, selection).items() if k2 != "companies"},
                 "added": sorted(sel - base_sel), "removed": sorted(base_sel - sel),
                 "jaccard_vs_base": stats.jaccard(sel, base_sel),
                 "rank_changes": [{"code": c, "base_rank": base_rank.get(c), "rank": sel_rank.get(c)}
@@ -148,6 +149,7 @@ def run(full: Dataset, base_def: dict, cfg: dict, selection: SelectionRule, as_o
             item["followup_next"] = {"year": nxt, **({m: fu["summary"][nxt][m]["median"] for m in ("roa", "roe")} if nxt else {})}
         results.append(item)
     return {"variants": results, "names": names, "with_returns": with_returns,
+            "completeness": completeness_report(base_rows or [], selection),
             "base_pass_rates": _pass_rates(base_rows or []),
             "dataset_as_of": as_of.isoformat() if as_of else None,
             "latest_annual": ds.periods["annual"][-1]}

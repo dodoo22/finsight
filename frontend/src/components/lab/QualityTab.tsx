@@ -64,10 +64,15 @@ function QualityReport({ q }: { q: Quality }) {
 
       <div className="grid gap-5 xl:grid-cols-2">
         <ChartFrame title="企業資料完整度分布" unit="家" period={`近 ${q.periods.window_years.length} 年（${q.periods.window_years.join("、")}）`} source={q.source_label}
-          subtitle="完整度 = 有值的指標數 ÷ 應有指標數">
+          subtitle="完整度 = 有值的指標數 ÷ 應有指標數"
+          headline={(() => {
+            const top = q.completeness.histogram[q.completeness.histogram.length - 1];
+            return top && q.company_count ? { value: `${((top.n / q.company_count) * 100).toFixed(0)}%`, caption: `${top.n.toLocaleString()} 家企業完整度 ≥ ${Math.round(top.range[0] * 100)}%` } : undefined;
+          })()}>
           <SimpleBars label="企業數" yFmt={(v) => v.toFixed(0)} rows={q.completeness.histogram.map((h) => ({ name: `${Math.round(h.range[0] * 100)}–${Math.round(h.range[1] * 100)}%`, value: h.n }))} />
         </ChartFrame>
-        <ChartFrame title="缺失率最高的指標（最新年度）" unit="%" source={q.source_label}>
+        <ChartFrame title="缺失率最高的指標（最新年度）" unit="%" source={q.source_label}
+          headline={top[0] ? { value: `${(top[0].latest_missing_rate * 100).toFixed(0)}%`, caption: `${top[0].name} 缺失率最高（缺失不代表表現差）` } : undefined}>
           <Bars horizontal rows={top.slice(0, 10).map((m) => ({ name: m.name, rate: m.latest_missing_rate * 100 }))} x="name"
             series={[{ key: "rate", label: "缺失率" }]} yFmt={(v) => `${v.toFixed(0)}%`} height={300} />
         </ChartFrame>
