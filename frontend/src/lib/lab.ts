@@ -15,7 +15,9 @@ export interface Stat { n: number; mean: number | null; median: number | null; s
 export interface LabMeta {
   real_data: boolean; source: string;
   strategies: { id: number; name: string; version: number; description: string }[];
-  baselines: { key: string; name: string; signals: { key: string; label: string; rule: string }[]; limitations: string[] }[];
+  baselines: { key: string; name: string; kind?: "piotroski" | "metric_rank"; metric?: string; direction?: "desc" | "asc";
+    signals?: { key: string; label: string; rule: string }[]; limitations: string[] }[];
+  rank_metrics?: RankMetric[];
   industries: string[]; markets: string[]; annual_periods: string[]; price_range: [string, string] | null;
   earliest_selection_date: string | null; announce_rule: string; benchmark: { label: string; cached: boolean };
 }
@@ -35,6 +37,19 @@ export interface ExperimentRow {
 export interface Job {
   id: string; kind: string; name: string; status: "running" | "done" | "error" | "cancelled"; message: string;
   done: number; total: number; error: string | null; experiment_id: number | null;
+}
+
+export interface RankMetric {
+  key: string; name: string; unit: string; category: string; default_direction: "desc" | "asc"; higher_is_better: boolean | null;
+}
+export const isMetricKey = (k?: string | null) => !!k && k.startsWith("metric:");
+/** Display name of a single-metric ranking baseline key (presets come from meta.baselines). */
+export function metricKeyName(meta: LabMeta, key: string): string {
+  const preset = meta.baselines.find((b) => b.key === key);
+  if (preset) return preset.name;
+  const [, m, d] = key.split(":");
+  const def = meta.rank_metrics?.find((x) => x.key === m);
+  return `${def?.name ?? m} 單一指標排名（${d === "asc" ? "由低至高" : "由高至低"}）`;
 }
 
 export interface StrategyRef { strategy_id?: number; baseline?: string; definition?: unknown; name?: string }

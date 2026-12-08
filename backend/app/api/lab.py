@@ -16,7 +16,7 @@ from app import db
 from app.api.deps import dataset_dep, parse_definition, session_dep
 from app.data import finmind
 from app.indicators.dataset import Dataset
-from app.lab import backtest, compare, conditions, export, jobs, market, pit, piotroski, quality, weights
+from app.lab import backtest, compare, conditions, export, jobs, market, metric_rank, pit, piotroski, quality, weights
 from app.lab.selection import PIOTROSKI_ID, SelectionRule
 from app.models import Experiment, Strategy
 
@@ -47,7 +47,7 @@ def _require_real(ds: Dataset) -> None:
 # ------------------------------------------------------------------ request models
 class StrategyRef(BaseModel):
     strategy_id: int | None = None
-    baseline: str | None = None            # "piotroski"
+    baseline: str | None = None            # "piotroski" | "metric:<metric>:<desc|asc>"
     definition: dict | None = None         # an unsaved, edited definition
     name: str | None = None
 
@@ -94,6 +94,7 @@ class CompareReq(Common):
     strategies: list[StrategyRef] = Field(min_length=2, max_length=8)
     period: Period
     min_selected: int = Field(5, ge=1, le=100)
+    common_sample: bool = False
 
 
 class ConditionsReq(Common):
@@ -132,7 +133,15 @@ MODELS = {"backtest": BacktestReq, "compare": CompareReq, "conditions": Conditio
 # ------------------------------------------------------------------ helpers
 def _resolve(ref: StrategyRef, ds: Dataset, session: Session, allow_baseline: bool = True) -> dict:
     if ref.baseline is not None:
-        if ref.baseline != PIOTROSKI_ID or not allow_baseline:
+        if not allow_baseline:
+            raise HTTPException(422, "此分析不支援這個基準策略")
+        if metric_rank.is_key(ref.baseline):
+            try:
+                nm = metric_rank.name(ref.baseline)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+            return {"key": ref.baseline, "name": nm, "version": None, "definition": ref.baseline, "raw": None}
+        if ref.baseline != PIOTROSKI_ID:
             raise HTTPException(422, "此分析不支援這個基準策略")
         return {"key": PIOTROSKI_ID, "name": PIOTROSKI_NAME, "version": None, "definition": PIOTROSKI_ID, "raw": None}
     if ref.strategy_id is not None:
@@ -187,6 +196,7 @@ def _execute(kind: str, name: str, req, ds: Dataset, session: Session):
                 raise HTTPException(422, f"觀察期間 {s} → {e}：結束日必須晚於選股日")
         base = _bt_params(req, periods[0][0], periods[0][1], req.population)
         methods = BT_METHODS + ([f"Piotroski F-Score 定義：{x}" for x in piotroski.LIMITATIONS] if st["key"] == PIOTROSKI_ID else [])
+        methods += [f"單一指標排名：{x}" for x in metric_rank.LIMITATIONS] if metric_rank.is_key(st["key"]) else []
 
         def fn(progress, check):
             r = backtest.run_batch(ds, st["definition"], periods, base, progress, check)
@@ -205,12 +215,15 @@ def _execute(kind: str, name: str, req, ds: Dataset, session: Session):
 
         def fn(progress, check):
             r = compare.run(ds, [{"key": s["key"], "name": s["name"], "version": s.get("version"),
-                                  "definition": s["definition"]} for s in sts], p, req.min_selected, progress, check)
+                                  "definition": s["definition"]} for s in sts], p, req.min_selected, progress, check,
+                            common_only=req.common_sample)
             summary = {"strategies": [{"name": s["name"], "selected": s.get("selected_count"),
                                        "total_return_pct": (s.get("portfolio") or {}).get("total_return_pct")}
                                       for s in r["strategies"]]}
-            lim = r["limitations"] + (piotroski.LIMITATIONS if any(s["key"] == PIOTROSKI_ID for s in sts) else [])
-            return summary, r, _meta(ds, sts, BT_METHODS[:4] + [r["settings_note"], "重疊程度以 Jaccard 相似度 |A∩B| ÷ |A∪B| 計算。"], lim), None
+            lim = r["limitations"] + (piotroski.LIMITATIONS if any(s["key"] == PIOTROSKI_ID for s in sts) else []) \
+                + (metric_rank.LIMITATIONS if any(metric_rank.is_key(s["key"]) for s in sts) else [])
+            return summary, r, _meta(ds, sts, BT_METHODS + [r["settings_note"], "重疊程度以 Jaccard 相似度 |A∩B| ÷ |A∪B| 計算。"]
+                         + ([r["common_sample"]["note"]] if r["common_sample"].get("enabled") else []), lim), None
         return fn
     if kind == "conditions":
         st = _resolve(req.strategy, ds, session, allow_baseline=False)
@@ -350,8 +363,9 @@ def lab_meta(ds: Dataset = Depends(dataset_dep), session: Session = Depends(sess
     ann = ds.periods["annual"]
     return {"real_data": ds.source == finmind.SOURCE, "source": ds.source,
             "strategies": [{"id": s.id, "name": s.name, "version": s.version, "description": s.description} for s in strategies],
-            "baselines": [{"key": PIOTROSKI_ID, "name": PIOTROSKI_NAME, "signals": piotroski.SIGNALS,
-                           "limitations": piotroski.LIMITATIONS}],
+            "baselines": [{"key": PIOTROSKI_ID, "name": PIOTROSKI_NAME, "kind": "piotroski", "signals": piotroski.SIGNALS,
+                           "limitations": piotroski.LIMITATIONS}] + metric_rank.baselines(),
+            "rank_metrics": metric_rank.metric_choices(),
             "industries": ds.industries, "markets": ["上市", "上櫃"],
             "annual_periods": ann, "price_range": [ref[0][0], ref[-1][0]] if ref else None,
             "earliest_selection_date": pit.available_on(int(ann[0]), 0).isoformat() if ann else None,

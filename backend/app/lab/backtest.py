@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from app.indicators.dataset import Dataset
-from app.lab import market, portfolio, stats
+from app.lab import market, metric_rank, portfolio, stats
 from app.lab.pit import DEADLINE_NOTE, available_on, pit_dataset, pit_summary
 from app.lab.selection import (PIOTROSKI_ID, SelectionRule, completeness_report, is_complete, score_piotroski,
                                score_strategy, select)
@@ -78,15 +78,55 @@ def followup(full: Dataset, codes: list[str], base_fy: str, end: date) -> dict:
             "note": None if years else f"觀察期結束（{end.isoformat()}）前尚無 {base_fy} 之後的年報可用。"}
 
 
-def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestParams, with_population: bool = True,
-               progress=None) -> dict:
+def strategy_kind(strategy) -> str:
+    if strategy == PIOTROSKI_ID:
+        return "piotroski"
+    if metric_rank.is_key(strategy):
+        return "metric"
+    return "rules"
+
+
+def score_rows(full: Dataset, strategy, p: BacktestParams) -> tuple[Dataset, list[dict]]:
+    """Point-in-time dataset and the scored rows for one strategy / baseline (nothing selected yet)."""
     if p.end <= p.as_of:
         raise ValueError("觀察期間結束日必須晚於選股日")
     pds = pit_dataset(full, p.as_of, p.fy_start, p.fy_end)
-    baseline = strategy == PIOTROSKI_ID
-    rows = (score_piotroski(pds, p.industries, p.markets, p.selection.piotroski_min) if baseline
-            else score_strategy(pds, strategy, p.industries, p.markets))
-    chosen = select(rows, p.selection, baseline)
+    kind = strategy_kind(strategy)
+    if kind == "piotroski":
+        return pds, score_piotroski(pds, p.industries, p.markets, p.selection.piotroski_min)
+    if kind == "metric":
+        return pds, metric_rank.score_metric(pds, strategy, p.industries, p.markets)
+    return pds, score_strategy(pds, strategy, p.industries, p.markets)
+
+
+def evaluable(row: dict, kind: str, rule: SelectionRule) -> bool:
+    """Could this strategy evaluate the company at all? (used for the common valid sample in comparisons)"""
+    if kind == "metric":
+        return row["metric_value"] is not None
+    if kind == "piotroski":
+        return row["classification"] != "insufficient"
+    if row["classification"] == "insufficient" or row["score"] is None:
+        return False
+    return is_complete(row) if rule.require_complete else True
+
+
+def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestParams, with_population: bool = True,
+               progress=None, scored: tuple[Dataset, list[dict]] | None = None, restrict: set[str] | None = None,
+               return_cache: dict | None = None) -> dict:
+    """scored: precomputed (pds, rows) from score_rows; restrict: only these company codes are eligible."""
+    if p.end <= p.as_of:
+        raise ValueError("觀察期間結束日必須晚於選股日")
+    pds, rows = scored or score_rows(full, strategy, p)
+    kind = strategy_kind(strategy)
+    baseline = kind != "rules"
+    if restrict is not None:
+        rows = [r for r in rows if r["code"] in restrict]
+        if kind == "metric":
+            rows = metric_rank.rescore(rows, metric_rank.parse(strategy)[1])
+    if kind == "metric":
+        chosen = metric_rank.select_top(rows, p.selection.top_n)
+    else:
+        chosen = select(rows, p.selection, baseline)
     completeness = completeness_report(rows, p.selection, baseline)
     if progress:
         progress("計算投資組合")
@@ -99,7 +139,8 @@ def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestPar
     for r in chosen:
         x = pos.get(r["code"], {})
         selected.append({**{k: r[k] for k in ("code", "name", "industry", "classification", "score", "rank")},
-                         "f_score": r.get("f_score"), "metrics": r["metrics"], "position": x,
+                         "f_score": r.get("f_score"), "metric_value": r.get("metric_value"), "metrics": r["metrics"],
+                         "position": x,
                          "followup": fu["companies"].get(r["code"])})
     bench_series, bench_reason = market.benchmark()
     bench = portfolio.index_series(bench_series, p.as_of, p.end, p.capital, p.rf_pct) if bench_series else \
@@ -108,24 +149,30 @@ def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestPar
     result = {
         "pit": pit_summary(pds, p.as_of), "period": {"start": p.as_of.isoformat(), "end": p.end.isoformat()},
         "universe_size": len(rows), "selected_count": len(chosen),
-        "selection_rule": "Piotroski F-Score ≥ %d（九項訊號皆有資料）" % p.selection.piotroski_min if baseline
-        else p.selection.describe(),
+        "selection_rule": ("Piotroski F-Score ≥ %d（九項訊號皆有資料）" % p.selection.piotroski_min if kind == "piotroski"
+                           else metric_rank.describe(strategy, p.selection.top_n or metric_rank.DEFAULT_TOP_N)
+                           if kind == "metric" else p.selection.describe()),
         "classification_counts": {k: sum(r["classification"] == k for r in rows)
                                   for k in ("full", "partial", "insufficient", "fail")},
         "completeness": completeness,
         "selected": selected, "portfolio": {k: v for k, v in sim.items() if k != "positions"},
         "benchmark": {**bench, "label": market.BENCHMARK_LABEL}, "followup": {k: v for k, v in fu.items() if k != "companies"},
-        "ranking": [{k: r.get(k) for k in ("code", "name", "industry", "classification", "score", "rank", "f_score")}
+        "ranking": [{k: r.get(k) for k in ("code", "name", "industry", "classification", "score", "rank", "f_score",
+                                           "metric_value", "missing_reason")}
                     for r in rows],
         "industry_distribution": _industries(chosen),
     }
+    if kind == "metric":
+        result["metric_rank"] = metric_rank.report(rows, strategy)
+    if restrict is not None:
+        result["common_sample_size"] = len(rows)
     if not chosen:
         result["empty_reason"] = "此設定在選股日沒有任何企業符合入選條件；沒有補入其他公司。"
     if with_population:
         if progress:
             progress("計算全體樣本的後續報酬")
         pop_rows = [r for r in rows if is_complete(r)] if (p.selection.require_complete and not baseline) else rows
-        result["population"] = population_analysis(full, pop_rows, p, base_fy)
+        result["population"] = population_analysis(full, pop_rows, p, base_fy, return_cache)
     return result
 
 
@@ -136,7 +183,8 @@ def _industries(rows: list[dict]) -> list[dict]:
     return [{"industry": k, "count": v} for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
 
 
-def population_analysis(full: Dataset, rows: list[dict], p: BacktestParams, base_fy: str) -> dict:
+def population_analysis(full: Dataset, rows: list[dict], p: BacktestParams, base_fy: str,
+                        return_cache: dict | None = None) -> dict:
     """Score vs later return / ROE for every scored company in the population (not only the selected ones)."""
     pop = [r for r in rows if r["score"] is not None and
            (p.population == "all_scored" or r["classification"] in ("full", "partial"))]
@@ -149,12 +197,19 @@ def population_analysis(full: Dataset, rows: list[dict], p: BacktestParams, base
     items = []
     excluded = []
     for r in pop:
-        sr = portfolio.stock_return(r["code"], p.as_of, p.end, p.include_dividends)
+        ck = (r["code"], p.as_of, p.end, p.include_dividends)
+        if return_cache is not None and ck in return_cache:
+            sr = return_cache[ck]
+        else:
+            sr = portfolio.stock_return(r["code"], p.as_of, p.end, p.include_dividends)
+            if return_cache is not None:
+                return_cache[ck] = sr
         if sr["return_pct"] is None:
             excluded.append({"code": r["code"], "name": r["name"], "reason": sr["reason"]})
             continue
         roe_next = full.point(r["code"], "roe", "annual", next_fy).value if next_fy is not None else None
         items.append({"code": r["code"], "name": r["name"], "industry": r["industry"], "score": r["score"],
+                      "metric_value": r.get("metric_value"),
                       "return_pct": sr["return_pct"], "roe_next": roe_next, "flags": sr.get("flags", [])})
     ret_rho = stats.spearman([x["score"] for x in items], [x["return_pct"] for x in items])
     roe_rho = stats.spearman([x["score"] for x in items], [x["roe_next"] for x in items])
@@ -162,8 +217,10 @@ def population_analysis(full: Dataset, rows: list[dict], p: BacktestParams, base
     group_rows = []
     for name, label in (("high", "高分組"), ("mid", "中分組"), ("low", "低分組")):
         g = groups[name]
+        vals = [x["metric_value"] for x in g if x["metric_value"] is not None]
         group_rows.append({"group": name, "label": label, "n": len(g),
                            "score_range": [g[-1]["score"], g[0]["score"]] if g else None,
+                           "value_range": [min(vals), max(vals)] if vals else None,
                            "return": stats.describe([x["return_pct"] for x in g]),
                            "roe_next": stats.describe([x["roe_next"] for x in g])})
     bins = []
@@ -180,8 +237,8 @@ def population_analysis(full: Dataset, rows: list[dict], p: BacktestParams, base
         "kruskal_return": stats.kruskal({g: [x["return_pct"] for x in groups[g]] for g in groups}),
         "high_vs_low_return": stats.mannwhitney([x["return_pct"] for x in groups["high"]],
                                                 [x["return_pct"] for x in groups["low"]]),
-        "scatter": [{"code": x["code"], "name": x["name"], "score": x["score"], "return_pct": x["return_pct"],
-                     "roe_next": x["roe_next"]} for x in items],
+        "scatter": [{"code": x["code"], "name": x["name"], "score": x["score"], "metric_value": x["metric_value"],
+                     "return_pct": x["return_pct"], "roe_next": x["roe_next"]} for x in items],
         "flagged": [{"code": x["code"], "name": x["name"], "flags": x["flags"]} for x in items if x["flags"]],
     }
 

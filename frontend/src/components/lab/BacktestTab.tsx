@@ -6,7 +6,8 @@ import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Select, Stat, Tabs } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { num, pct, pval, useLabJob, type Experiment, type LabMeta, type Stat as St, type StrategyRef } from "@/lib/lab";
+import { isMetricKey, num, pct, pval, useLabJob, type Experiment, type LabMeta, type Stat as St, type StrategyRef } from "@/lib/lab";
+import { fmtMetric, MetricRankNote, type MetricRankInfo } from "./MetricRank";
 import { Bars, Lines, ScoreScatter, SimpleBars, useSeriesLegend } from "./charts";
 import {
   ChartFrame, CompanyLink, CompletenessNote, DataTable, DEFAULT_SELECTION, pickPortfolio, Definitions, JobBar, MethodNotes, PortfolioFields,
@@ -21,7 +22,7 @@ interface Position {
 }
 interface SelRow {
   code: string; name: string; industry: string; classification: string; score: number | null; rank: number | null; f_score: number | null;
-  metrics: Record<string, number | null>; position?: Position; followup?: Record<string, Record<string, number | null>>;
+  metric_value?: number | null; metrics: Record<string, number | null>; position?: Position; followup?: Record<string, Record<string, number | null>>;
 }
 interface Nav { date: string; value: number; cum_return_pct: number }
 export interface Portfolio {
@@ -35,15 +36,16 @@ interface PeriodResult {
   pit: { as_of: string; latest_annual: string; latest_quarter: string | null; latest_annual_available_on: string; announce_rule: string };
   universe_size: number; selected_count: number; selection_rule: string; classification_counts: Record<string, number>;
   selected: SelRow[]; portfolio: Portfolio; benchmark: Bench; completeness?: Completeness;
+  metric_rank?: MetricRankInfo;
   followup: { base_year: string; years: string[]; summary: Record<string, Record<string, St>>; note: string | null };
   industry_distribution: { industry: string; count: number }[];
   population?: {
     definition: string; n: number; excluded: { code: string; name: string; reason: string }[]; next_fiscal_year: string | null;
     spearman_return: Test; spearman_roe_next: Test;
-    groups: { group: string; label: string; n: number; score_range: [number, number] | null; return: St; roe_next: St }[];
+    groups: { group: string; label: string; n: number; score_range: [number, number] | null; value_range?: [number, number] | null; return: St; roe_next: St }[];
     bins: { range: [number, number]; n: number; return: St; roe_next: St }[];
     kruskal_return: Test; high_vs_low_return: Test;
-    scatter: { code: string; name: string; score: number; return_pct: number | null; roe_next: number | null }[];
+    scatter: { code: string; name: string; score: number; metric_value?: number | null; return_pct: number | null; roe_next: number | null }[];
     flagged: { code: string; name: string; flags: string[] }[];
   };
 }
@@ -106,7 +108,7 @@ export function BacktestTab({ meta, initial, onOpen }: { meta: LabMeta; initial?
       <Card title="參數設定" subtitle={`選股只使用當時已公告的財報：${meta.announce_rule}`}>
         <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
           <StrategySelect meta={meta} value={strategy} onChange={setStrategy} />
-          <SelectionFields value={selection} onChange={setSelection} piotroski={!!strategy.baseline} />
+          <SelectionFields value={selection} onChange={setSelection} piotroski={strategy.baseline === "piotroski"} rank={isMetricKey(strategy.baseline)} />
           <Field label="計算分數與報酬關係的母體">
             <Select value={population} onChange={(e) => setPopulation(e.target.value)}>
               <option value="hard_pass">通過硬性條件的企業</option>
@@ -250,6 +252,8 @@ function PeriodDetail({ p, source }: { p: PeriodResult; source: string }) {
   const bmMap = new Map((bm.nav ?? []).map((x) => [x.date, x.cum_return_pct]));
   const navRows = pf.nav.map((x) => ({ date: x.date, pf: x.cum_return_pct, bm: bmMap.get(x.date) ?? null }));
   const nextFy = pop?.next_fiscal_year;
+  const mr = p.metric_rank;
+  const xName = mr ? `${mr.metric_name}（原始值）` : "規則分數";
   return (
     <div className="space-y-5">
       <div className="rounded-lg bg-well px-4 py-2.5 text-[13px] text-ink-2">
@@ -258,6 +262,7 @@ function PeriodDetail({ p, source }: { p: PeriodResult; source: string }) {
         資料不足 {p.classification_counts.insufficient ?? 0}、不符合 {p.classification_counts.fail ?? 0}
       </div>
       <CompletenessNote c={p.completeness} asOf={p.pit.as_of} />
+      {mr && <MetricRankNote m={mr} asOf={p.pit.as_of} />}
       <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="入選／實際投入" value={`${p.selected_count} / ${pf.invested_count}`} sub={pf.excluded_count ? `${pf.excluded_count} 家無股價未投入` : "全部投入"} />
         <Stat label="總報酬" value={pct(pf.total_return_pct)} sub={`${pf.days} 天`} />
@@ -288,23 +293,26 @@ function PeriodDetail({ p, source }: { p: PeriodResult; source: string }) {
             <span className="text-xs text-ink-3">母體：{pop.definition}（{pop.n} 家；點擊圓點可看原始財報）</span>
           </div>
           <div className="grid gap-5 xl:grid-cols-2">
-            <ChartFrame title={view === "return" ? "規則分數與後續報酬" : "規則分數與隔年 ROE"} unit="%" period={period} source={source}>
-              <ScoreScatter xLabel="規則分數" yLabel={view === "return" ? "報酬" : "隔年 ROE"} yFmt={(v) => `${v.toFixed(0)}%`}
+            <ChartFrame title={`${mr ? mr.metric_name : "規則分數"}與${view === "return" ? "後續報酬" : "隔年 ROE"}`} unit="%" period={period} source={source}>
+              <ScoreScatter xLabel={xName} yLabel={view === "return" ? "報酬" : "隔年 ROE"} yFmt={(v) => `${v.toFixed(0)}%`}
                 onPick={(c) => open(c, p.period.start)}
                 points={pop.scatter.flatMap((s) => {
                   const y = view === "return" ? s.return_pct : s.roe_next;
-                  return y === null ? [] : [{ code: s.code, name: s.name, x: s.score, y }];
+                  const x = mr ? s.metric_value : s.score;
+                  return y === null || x === null || x === undefined ? [] : [{ code: s.code, name: s.name, x, y }];
                 })} />
             </ChartFrame>
-            <ChartFrame title={view === "return" ? "各分數區間的報酬中位數" : "各分數區間的隔年 ROE 中位數"} unit="%" period={period} source={source}>
+            <ChartFrame title={`各${mr ? "排名百分位" : "分數"}區間的${view === "return" ? "報酬" : "隔年 ROE"}中位數`} unit="%" period={period} source={source}>
               <SimpleBars label="中位數" yFmt={(v) => `${v.toFixed(1)}%`}
                 rows={pop.bins.map((b) => ({ name: `${b.range[0]}–${b.range[1]}`, n: b.n, value: (view === "return" ? b.return : b.roe_next).median }))} />
             </ChartFrame>
           </div>
           <DataTable rows={pop.groups} rowKey={(g) => g.group} cols={[
-            { key: "g", label: "分組（依分數排名三等分）", render: (g) => g.label },
+            { key: "g", label: mr ? `分組（依 ${mr.metric_name} 排名三等分）` : "分組（依分數排名三等分）", render: (g) => mr ? g.label.replace("分組", "排名組") : g.label },
             { key: "n", label: "企業數", align: "right", value: (g) => g.n },
-            { key: "r", label: "分數範圍", align: "right", render: (g) => g.score_range ? `${g.score_range[0].toFixed(1)} – ${g.score_range[1].toFixed(1)}` : "—" },
+            { key: "r", label: mr ? `${mr.metric_name} 範圍` : "分數範圍", align: "right", render: (g) => mr
+              ? (g.value_range ? `${fmtMetric(g.value_range[0], mr.unit)} – ${fmtMetric(g.value_range[1], mr.unit)}` : "—")
+              : (g.score_range ? `${g.score_range[0].toFixed(1)} – ${g.score_range[1].toFixed(1)}` : "—") },
             { key: "rm", label: "報酬 平均", align: "right", render: (g) => pct(g.return.mean) },
             { key: "rd", label: "報酬 中位數", align: "right", render: (g) => pct(g.return.median) },
             { key: "rs", label: "報酬 標準差", align: "right", render: (g) => num(g.return.std, 1) },
@@ -340,7 +348,9 @@ function PeriodDetail({ p, source }: { p: PeriodResult; source: string }) {
             { key: "rank", label: "當時排名", align: "right", value: (s) => s.rank },
             { key: "co", label: "企業", value: (s) => s.code, render: (s) => <CompanyLink code={s.code} name={s.name} asOf={p.period.start} /> },
             { key: "ind", label: "產業", value: (s) => s.industry },
-            { key: "score", label: s0(p) ? "F-Score" : "分數", align: "right", value: (s) => s.f_score ?? s.score, render: (s) => s.f_score !== null ? `${s.f_score}/9` : num(s.score, 1) },
+            mr
+              ? { key: "score", label: `${mr.metric_name}（FY${mr.period}）`, align: "right", value: (s) => s.metric_value, render: (s) => fmtMetric(s.metric_value, mr.unit) }
+              : { key: "score", label: s0(p) ? "F-Score" : "分數", align: "right", value: (s) => s.f_score ?? s.score, render: (s) => s.f_score !== null ? `${s.f_score}/9` : num(s.score, 1) },
             { key: "ret", label: "報酬", align: "right", value: (s) => s.position?.return_pct, render: (s) => s.position?.excluded ? <Badge tone="warn">{s.position.excluded}</Badge> : pct(s.position?.return_pct) },
             { key: "in", label: "買進", align: "right", render: (s) => s.position?.entry_price ? `${s.position.entry_date} @${s.position.entry_price}` : "—" },
             { key: "out", label: "賣出", align: "right", render: (s) => s.position?.exit_price ? `${s.position.exit_date} @${s.position.exit_price}` : "—" },

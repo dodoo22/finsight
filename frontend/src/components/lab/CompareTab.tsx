@@ -3,9 +3,10 @@
 // 多策略比較: same data, dates, capital and costs for every strategy (plus the Piotroski baseline).
 
 import { useState } from "react";
-import { Badge, Button, Card, ErrorBox, Field, Input, Loading } from "@/components/ui";
+import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Select } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { num, pct, useLabJob, type Experiment, type LabMeta, type Stat as St, type StrategyRef } from "@/lib/lab";
+import { metricKeyName, num, pct, useLabJob, type Experiment, type LabMeta, type Stat as St, type StrategyRef } from "@/lib/lab";
+import { fmtMetric, type MetricRankInfo } from "./MetricRank";
 import type { Bench, Portfolio } from "./BacktestTab";
 import { Bars, Heatmap, Lines, useSeriesLegend } from "./charts";
 import {
@@ -20,11 +21,22 @@ interface StratResult {
   followup: { base_year: string; years: string[]; summary: Record<string, Record<string, St>> };
   pit?: { latest_annual: string; latest_annual_available_on: string }; universe_size?: number;
   completeness?: { enabled: boolean; applicable: boolean; universe?: number; excluded?: number };
+  metric_rank?: MetricRankInfo | null;
+  population?: {
+    n: number | null; definition: string; next_fiscal_year: string | null;
+    spearman_return: { rho?: number | null; p_value: number | null; n?: number }; spearman_roe_next: { rho?: number | null; p_value: number | null; n?: number };
+    groups: { group: string; label: string; n: number; value_range: [number, number] | null; return_median: number | null; roe_next_median: number | null; roe_next_n: number }[];
+  };
   positions: { code: string; name: string; score: number | null; return_pct: number | null; excluded: string | null }[];
 }
 interface CompareData {
   strategies: StratResult[]; keys: string[]; jaccard: (number | null)[][]; common: string[]; unique: Record<string, string[]>;
   names: Record<string, string>; benchmark: Bench; min_selected: number; settings_note: string;
+  common_sample?: {
+    enabled: boolean; universe?: number; common?: number; excluded?: number; note?: string;
+    per_strategy?: { key: string; name: string; evaluable: number; not_evaluable: number }[];
+    excluded_companies?: { code: string; name: string; not_evaluable_by: string[] }[];
+  };
 }
 
 const CHAR_LABEL: Record<string, [string, "pct" | "x" | "amt"]> = {
@@ -47,15 +59,19 @@ export function CompareTab({ meta, initial, onOpen }: { meta: LabMeta; initial?:
   const [selection, setSelection] = useState<SelectionValue>(init?.selection ?? DEFAULT_SELECTION);
   const [pf, setPf] = useState<PortfolioValue>(() => pickPortfolio(init));
   const [minSel, setMinSel] = useState<number>(init?.min_selected ?? 5);
+  const [common, setCommon] = useState<boolean>(init?.common_sample ?? false);
+  const [extra, setExtra] = useState<string>(() => { const m = meta.rank_metrics?.[0]; return m ? `metric:${m.key}:${m.default_direction}` : ""; });
   const [name, setName] = useState("");
   const [expId, setExpId] = useState<number | null>(null);
   const job = useLabJob();
   const options = [...meta.strategies.map((s) => ({ k: `s:${s.id}`, label: `${s.name}（v${s.version}）` })),
-    ...meta.baselines.map((b) => ({ k: `b:${b.key}`, label: b.name }))];
+    ...meta.baselines.map((b) => ({ k: `b:${b.key}`, label: b.name })),
+    ...picked.filter((k) => k.startsWith("b:metric:") && !meta.baselines.some((b) => `b:${b.key}` === k))
+      .map((k) => ({ k, label: metricKeyName(meta, k.slice(2)) }))];
   const invalid = picked.length < 2 || picked.length > 8 || !period.start || period.end <= period.start;
 
   async function run() {
-    const id = await job.start("compare", name, { strategies: picked.map(keyRef), period, selection, min_selected: minSel, ...pf });
+    const id = await job.start("compare", name, { strategies: picked.map(keyRef), period, selection, min_selected: minSel, common_sample: common, ...pf });
     if (id) { setExpId(id); onOpen?.(id); }
   }
   return (
@@ -73,11 +89,31 @@ export function CompareTab({ meta, initial, onOpen }: { meta: LabMeta; initial?:
               );
             })}
           </div>
+          {!!meta.rank_metrics?.length && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
+              <span className="text-[12px] text-ink-3">加入其他單一指標排名：</span>
+              <Select className="w-44" value={extra.split(":")[1]} onChange={(e) => {
+                const m = meta.rank_metrics?.find((x) => x.key === e.target.value);
+                if (m) setExtra(`metric:${m.key}:${m.default_direction}`);
+              }}>
+                {meta.rank_metrics.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
+              </Select>
+              <Select className="w-28" value={extra.split(":")[2]} onChange={(e) => setExtra(`metric:${extra.split(":")[1]}:${e.target.value}`)}>
+                <option value="desc">由高至低</option>
+                <option value="asc">由低至高</option>
+              </Select>
+              <Button size="sm" variant="secondary" disabled={!extra || picked.includes(`b:${extra}`)} onClick={() => setPicked([...picked, `b:${extra}`])}>加入比較</Button>
+            </div>
+          )}
+          <label className="mt-3 flex items-center gap-2 text-[13px] text-ink-2" title="只使用每個待比較策略都能評估的企業，確保比較公平">
+            <input type="checkbox" checked={common} onChange={(e) => setCommon(e.target.checked)} />
+            共同有效樣本：僅使用所有待比較策略皆可評估的企業（結果會列出排除家數與原因）
+          </label>
         </div>
         <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
           <Field label="選股日"><Input type="date" value={period.start} onChange={(e) => setPeriod({ ...period, start: e.target.value })} /></Field>
           <Field label="觀察期結束"><Input type="date" value={period.end} onChange={(e) => setPeriod({ ...period, end: e.target.value })} /></Field>
-          <SelectionFields value={selection} onChange={setSelection} piotroski={picked.some((k) => k.startsWith("b:"))} />
+          <SelectionFields value={selection} onChange={setSelection} piotroski={picked.includes("b:piotroski")} rank={picked.some((k) => k.startsWith("b:metric:"))} />
           <Field label="入選家數下限" hint="少於此數只標示提醒，不會補入其他企業">
             <Input type="number" min={1} max={100} value={minSel} onChange={(e) => setMinSel(Number(e.target.value))} />
           </Field>
@@ -133,6 +169,7 @@ export function CompareResult({ exp }: { exp: Experiment<CompareData> }) {
     <div className="space-y-5">
       <ResultHeader exp={exp} />
       <p className="text-[13px] text-ink-3">{r.settings_note}</p>
+      <CommonSampleNote c={r.common_sample} />
       <DataTable rows={ss} rowKey={(s) => s.key} cols={[
         { key: "n", label: "策略", value: (s) => s.name, render: (s) => <span>{s.name}{s.version ? <span className="ml-1 text-xs text-ink-3">v{s.version}</span> : null}</span> },
         { key: "sel", label: "入選", align: "right", value: (s) => s.selected_count,
@@ -149,6 +186,30 @@ export function CompareResult({ exp }: { exp: Experiment<CompareData> }) {
       <div className="text-[13px] text-ink-3">
         大盤（{r.benchmark.label}）：{r.benchmark.available ? `總報酬 ${pct(r.benchmark.total_return_pct)}・年化 ${pct(r.benchmark.annualized_pct)}・最大回撤 ${pct(r.benchmark.max_drawdown_pct)}` : `無法取得——${r.benchmark.reason}`}
       </div>
+
+      {ss.some((s) => s.population?.n) && (
+        <Card title="排名與後續表現" subtitle="每個策略在自己的分析母體內（勾選共同有效樣本時為共同樣本），比較排名與後續報酬、隔年 ROE 的關係。單一指標排名以原始數值排序；高／中／低組為依排名三等分。">
+          <DataTable rows={ss.filter((s) => !s.error && s.population)} rowKey={(s) => s.key} cols={[
+            { key: "n", label: "策略", value: (s) => s.name },
+            { key: "pn", label: "母體", align: "right", value: (s) => s.population?.n ?? null },
+            { key: "rr", label: "ρ 排名 vs 報酬", align: "right", value: (s) => s.population?.spearman_return.rho ?? null,
+              render: (s) => rho(s.population?.spearman_return) },
+            { key: "re", label: `ρ 排名 vs 隔年 ROE`, align: "right", value: (s) => s.population?.spearman_roe_next.rho ?? null,
+              render: (s) => rho(s.population?.spearman_roe_next) },
+            ...(["high", "mid", "low"] as const).map((g) => ({
+              key: `roe_${g}`, label: `${{ high: "高", mid: "中", low: "低" }[g]}組隔年 ROE 中位數`, align: "right" as const,
+              value: (s: StratResult) => s.population?.groups.find((x) => x.group === g)?.roe_next_median ?? null,
+              render: (s: StratResult) => {
+                const x = s.population?.groups.find((y) => y.group === g);
+                if (!x) return "—";
+                const range = s.metric_rank && x.value_range ? `${fmtMetric(x.value_range[0], s.metric_rank.unit)}–${fmtMetric(x.value_range[1], s.metric_rank.unit)}` : null;
+                return <span title={range ? `${s.metric_rank!.metric_name} ${range}` : undefined}>{pct(x.roe_next_median).replace("+", "")} <span className="text-xs text-ink-3">({x.roe_next_n})</span></span>;
+              },
+            })),
+            { key: "fy", label: "隔年", render: (s) => s.population?.next_fiscal_year ? `FY${s.population.next_fiscal_year}` : "尚未公告" },
+          ]} />
+        </Card>
+      )}
 
       {navRows.length > 1 && (
         <ChartFrame title="累積報酬比較（含股利）" unit="%" period={period} source={src} legend={legend}
@@ -241,6 +302,31 @@ export function CompareResult({ exp }: { exp: Experiment<CompareData> }) {
       </Card>
       <Definitions keys={["total_return", "annualized", "mdd", "volatility", "sharpe", "jaccard"]} />
       <MethodNotes meta={exp.meta} />
+    </div>
+  );
+}
+
+function rho(t?: { rho?: number | null; p_value: number | null }) {
+  if (!t || t.rho === null || t.rho === undefined) return "—";
+  return <span title={t.p_value === null ? undefined : `p = ${t.p_value.toPrecision(3)}`}>{t.rho.toFixed(3)}</span>;
+}
+
+function CommonSampleNote({ c }: { c?: CompareData["common_sample"] }) {
+  if (!c?.enabled) return null;
+  return (
+    <div className="rounded-lg bg-well px-4 py-2.5 text-[13px] text-ink-2">
+      <div>共同有效樣本：母體 {c.universe?.toLocaleString()} 家，所有策略皆可評估 <b className="font-medium text-ink">{c.common?.toLocaleString()}</b> 家，排除 {c.excluded?.toLocaleString()} 家。</div>
+      <div className="mt-1 text-[12px] text-ink-3">
+        各策略無法評估的家數：{(c.per_strategy ?? []).map((x) => `${x.name} ${x.not_evaluable}`).join("、")}。{c.note}
+      </div>
+      {!!c.excluded_companies?.length && (
+        <details className="mt-1.5">
+          <summary className="cursor-pointer text-[12px] text-ink-3">排除的企業（列出前 {c.excluded_companies.length} 家）</summary>
+          <ul className="mt-1 max-h-64 space-y-0.5 overflow-auto text-[12px]">
+            {c.excluded_companies.map((x) => <li key={x.code}><CompanyLink code={x.code} name={x.name} />：無法由 {x.not_evaluable_by.join("、")} 評估</li>)}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }

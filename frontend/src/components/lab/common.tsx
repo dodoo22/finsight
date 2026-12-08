@@ -8,7 +8,7 @@ import Link from "next/link";
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, cn, ErrorBox, Field, Input, Select, Th, Td } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { exportUrl, type Experiment, type ExperimentMeta, type Job, type LabMeta, type StrategyRef } from "@/lib/lab";
+import { exportUrl, isMetricKey, type Experiment, type ExperimentMeta, type Job, type LabMeta, type StrategyRef } from "@/lib/lab";
 
 // ---------------------------------------------------------------- job progress
 export function JobBar({ job, error, onCancel }: { job: Job | null; error: string | null; onCancel: () => void }) {
@@ -427,19 +427,67 @@ export function keyRef(k: string): StrategyRef {
 
 export function StrategySelect({ meta, value, onChange, allowBaseline = true, label = "策略" }:
   { meta: LabMeta; value: StrategyRef; onChange: (r: StrategyRef) => void; allowBaseline?: boolean; label?: string }) {
+  const key = refKey(value);
+  const presets = meta.baselines.filter((b) => b.kind === "metric_rank");
+  const custom = isMetricKey(value.baseline) && !presets.some((b) => b.key === value.baseline);
   return (
-    <Field label={label}>
-      <Select value={refKey(value)} onChange={(e) => onChange(keyRef(e.target.value))}>
-        <optgroup label="我的策略">
-          {meta.strategies.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}（v{s.version}）</option>)}
-        </optgroup>
-        {allowBaseline && (
-          <optgroup label="學術基準">
-            {meta.baselines.map((b) => <option key={b.key} value={`b:${b.key}`}>{b.name}</option>)}
+    <>
+      <Field label={label}>
+        <Select value={custom ? "custom-metric" : key} onChange={(e) => {
+          const v = e.target.value;
+          if (v === "custom-metric") {
+            const m = meta.rank_metrics?.[0];
+            if (m) onChange({ baseline: `metric:${m.key}:${m.default_direction}` });
+          } else onChange(keyRef(v));
+        }}>
+          <optgroup label="我的策略">
+            {meta.strategies.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}（v{s.version}）</option>)}
           </optgroup>
-        )}
-      </Select>
-    </Field>
+          {allowBaseline && (
+            <>
+              <optgroup label="學術基準">
+                {meta.baselines.filter((b) => b.kind !== "metric_rank").map((b) => <option key={b.key} value={`b:${b.key}`}>{b.name}</option>)}
+              </optgroup>
+              <optgroup label="單一指標排名（基準）">
+                {presets.map((b) => <option key={b.key} value={`b:${b.key}`}>{b.name}</option>)}
+                {!!meta.rank_metrics?.length && <option value="custom-metric">其他財務指標排名…</option>}
+              </optgroup>
+            </>
+          )}
+        </Select>
+      </Field>
+      {allowBaseline && custom && value.baseline && (
+        <MetricRankPicker meta={meta} value={value.baseline} onChange={(k) => onChange({ baseline: k })} />
+      )}
+    </>
+  );
+}
+
+/** Metric + direction for a single-metric ranking baseline key ("metric:<metric>:<desc|asc>"). */
+export function MetricRankPicker({ meta, value, onChange }: { meta: LabMeta; value: string; onChange: (key: string) => void }) {
+  const [, metric, dir] = value.split(":");
+  const groups = [...new Set((meta.rank_metrics ?? []).map((m) => m.category))];
+  return (
+    <>
+      <Field label="排名指標" hint="使用選股日當時可取得的最新年報數值">
+        <Select value={metric} onChange={(e) => {
+          const m = meta.rank_metrics?.find((x) => x.key === e.target.value);
+          if (m) onChange(`metric:${m.key}:${m.default_direction}`);
+        }}>
+          {groups.map((g) => (
+            <optgroup key={g} label={g}>
+              {(meta.rank_metrics ?? []).filter((m) => m.category === g).map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
+            </optgroup>
+          ))}
+        </Select>
+      </Field>
+      <Field label="排序方向">
+        <Select value={dir} onChange={(e) => onChange(`metric:${metric}:${e.target.value}`)}>
+          <option value="desc">由高至低</option>
+          <option value="asc">由低至高</option>
+        </Select>
+      </Field>
+    </>
   );
 }
 
@@ -448,7 +496,8 @@ export interface SelectionValue {
   require_complete?: boolean;
 }
 
-export function SelectionFields({ value, onChange, piotroski }: { value: SelectionValue; onChange: (v: SelectionValue) => void; piotroski?: boolean }) {
+export function SelectionFields({ value, onChange, piotroski, rank }:
+  { value: SelectionValue; onChange: (v: SelectionValue) => void; piotroski?: boolean; rank?: boolean }) {
   return (
     <>
       <Field label="入選方式">
@@ -476,6 +525,11 @@ export function SelectionFields({ value, onChange, piotroski }: { value: Selecti
         </label>
         <span className="text-[12px] text-ink-3">結果會列出排除家數與原因；不適用 Piotroski 基準</span>
       </div>
+      {rank && value.mode !== "top_n" && (
+        <Field label="單一指標排名取前 N 名" hint="單一指標排名一律依原始數值取前 N 名">
+          <Input type="number" min={1} max={500} value={value.top_n ?? 20} onChange={(e) => onChange({ ...value, top_n: Number(e.target.value) })} />
+        </Field>
+      )}
       {piotroski && (
         <Field label="Piotroski 入選門檻（F ≥）" hint="只用於 Piotroski 基準">
           <Input type="number" min={0} max={9} value={value.piotroski_min} onChange={(e) => onChange({ ...value, piotroski_min: Number(e.target.value) })} />
