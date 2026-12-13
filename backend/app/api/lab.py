@@ -535,6 +535,57 @@ def export_experiment(eid: int, format: str = "json", table: str | None = None, 
     raise HTTPException(422, "format 需為 json、md、csv、panel 或 panel_columns")
 
 
+def _industry_exp(session: Session, eid: int) -> Experiment:
+    e = session.get(Experiment, eid)
+    if e is None:
+        raise HTTPException(404, "找不到實驗")
+    if e.kind != "industry":
+        raise HTTPException(422, "入選企業明細只提供產業研究實驗")
+    return e
+
+
+def _csv_response(cols: list[str], rows: list[dict], filename: str) -> Response:
+    """Industry keys can be Chinese (tw:<產業別>): ASCII fallback name plus the RFC 5987 UTF-8 name."""
+    from urllib.parse import quote
+    ascii_name = filename.encode("ascii", "ignore").decode() or "selection.csv"
+    return Response(panel.to_csv(cols, rows), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"})
+
+
+@router.get("/experiments/{eid}/industry/selection")
+def industry_selection(eid: int, period: str, industry: str, item: str,
+                       scope: Literal["selected", "all"] = "selected", format: Literal["json", "csv"] = "json",
+                       session: Session = Depends(session_dep)):
+    """Company list of one item in one industry and period, read from the stored panel and portfolio results
+    (point-in-time values and the actual selection of that run; nothing is re-selected)."""
+    from app.lab import industry_detail
+    e = _industry_exp(session, eid)
+    try:
+        d = industry_detail.selection_detail(e.result, period, industry, item, scope, session)
+    except industry_detail.DetailError as ex:
+        raise HTTPException(404, str(ex))
+    if format == "csv":
+        cols, rows = industry_detail.detail_csv(d)
+        return _csv_response(cols, rows, f"experiment-{e.id}-selection-{period}-{industry}-{item}-{scope}.csv".replace(":", "_"))
+    return d
+
+
+@router.get("/experiments/{eid}/industry/selection-matrix")
+def industry_selection_matrix(eid: int, period: str, industry: str, only_selected: bool = False,
+                              format: Literal["json", "csv"] = "json", session: Session = Depends(session_dep)):
+    """Company × item selection status for one industry and period, from the stored panel."""
+    from app.lab import industry_detail
+    e = _industry_exp(session, eid)
+    try:
+        d = industry_detail.selection_matrix(e.result, period, industry, only_selected, session)
+    except industry_detail.DetailError as ex:
+        raise HTTPException(404, str(ex))
+    if format == "csv":
+        cols, rows = industry_detail.matrix_csv(d)
+        return _csv_response(cols, rows, f"experiment-{e.id}-selection-matrix-{period}-{industry}.csv".replace(":", "_"))
+    return d
+
+
 def _industry_panel(e: Experiment, format: str, base: str) -> Response:
     """Long-format panel stored with the experiment (computed when it ran, so it never changes afterwards)."""
     pnl = (e.result or {}).get("panel") or {"columns": [], "rows": []}

@@ -4,13 +4,14 @@
 // (no mixed ranking). All numbers come from the backend (/api/lab, kind "industry").
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Loading, Select, Tabs } from "@/components/ui";
 import { api, del, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { num, pct, pctPlain, pval, ratio, useLabJob, type Experiment, type LabMeta } from "@/lib/lab";
 import { Heatmap, SimpleBars } from "./charts";
 import { ChartFrame, DataTable, Insufficient, JobBar, MethodNotes, ResultHeader } from "./common";
+import { IndustrySelection, type SelectionTarget } from "./IndustrySelection";
 import { allItems, OriginBadge, ResearchSettingsPanel, useResearchSettings, type Selection } from "./ResearchSettings";
 
 // ---------------------------------------------------------------- types
@@ -442,6 +443,13 @@ export function IndustryResult({ exp }: { exp: Experiment<IndustryData> }) {
   const per = r.periods[pi];
   const res = per?.industries[ind];
   const itemName = (k: string) => r.items[k]?.name ?? k;
+  const firstItem = Object.keys(r.items).find((k) => !r.items[k].condition_only) ?? "";
+  const [sel, setSel] = useState<SelectionTarget>({ period: r.periods[0]?.start ?? "", industry: r.industries[0]?.key ?? "", item: firstItem });
+  const selRef = useRef<HTMLDivElement>(null);
+  const showCompanies = (item: string) => {
+    setSel({ period: per.start, industry: ind, item, scope: "selected", view: "list" });
+    requestAnimationFrame(() => selRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   const m = exp.meta as typeof exp.meta & { classification?: { version: string }; selection_rule?: string;
     metric_settings?: { config_version?: string; preference_version?: number } };
   return (
@@ -505,8 +513,18 @@ export function IndustryResult({ exp }: { exp: Experiment<IndustryData> }) {
             {r.periods.map((p, k) => <option key={p.start} value={k}>{p.start} → {p.end}</option>)}
           </Select>
         </div>
-        {!res ? <Empty>這一期沒有此產業的結果</Empty> : <IndustryDetail key={`${ind}-${pi}`} res={res} per={per} r={r} itemName={itemName} minSel={Number(exp.params.min_selected ?? 5)} />}
+        {!res ? <Empty>這一期沒有此產業的結果</Empty> : <IndustryDetail key={`${ind}-${pi}`} res={res} per={per} r={r} itemName={itemName} minSel={Number(exp.params.min_selected ?? 5)} onShowCompanies={showCompanies} />}
       </Card>
+
+      {/* 3b. company-level selection (stored results only) */}
+      <div ref={selRef} className="scroll-mt-4">
+        <Card title="入選企業明細" subtitle="每個策略／指標實際選出的企業與逐家資料；全部取自本次實驗保存的選股日（PIT）結果，不重新選股。">
+          {sel.period && sel.industry && sel.item
+            ? <IndustrySelection expId={exp.id} periods={r.periods} industries={r.industries} items={r.items}
+                perIndustry={r.per_industry} target={sel} onTarget={setSel} />
+            : <Empty>這個實驗沒有可顯示的項目</Empty>}
+        </Card>
+      </div>
 
       {/* 4. strategy condition analysis */}
       {res?.conditions && <Conditions key={`${ind}-${pi}`} c={res.conditions} industry={ind} industryName={res.name} item={r.items[res.conditions.item]} />}
@@ -565,7 +583,7 @@ function Matrix({ r, itemName }: { r: IndustryData; itemName: (k: string) => str
   );
 }
 
-function IndustryDetail({ res, per, r, itemName, minSel }: { res: IndRes; per: PeriodRes; r: IndustryData; itemName: (k: string) => string; minSel: number }) {
+function IndustryDetail({ res, per, r, itemName, minSel, onShowCompanies }: { res: IndRes; per: PeriodRes; r: IndustryData; itemName: (k: string) => string; minSel: number; onShowCompanies: (item: string) => void }) {
   const [target, setTarget] = useState<Target>("roe_next");
   const keys = Object.keys(res.items);
   const quintileKeys = keys.filter((k) => res.items[k].quintiles);
@@ -629,7 +647,9 @@ function IndustryDetail({ res, per, r, itemName, minSel }: { res: IndRes; per: P
           <DataTable rows={pfRows} rowKey={(x) => x.k} pageSize={50} cols={[
             { key: "n", label: "策略／指標", value: (x) => itemName(x.k) },
             { key: "s", label: "入選／母體", align: "right", value: (x) => x.selected ?? null, render: (x) => x.status === "ok" || x.status === "empty"
-              ? <span className="inline-flex items-center gap-1.5">{x.selected}/{x.pool}{x.insufficient && <Insufficient n={x.selected ?? 0} min={minSel} />}
+              ? <span className="inline-flex items-center gap-1.5">
+                  <button type="button" onClick={() => onShowCompanies(x.k)} title="查看入選企業名單"
+                    className="tabular underline decoration-line-strong underline-offset-2 hover:decoration-ink">{x.selected}/{x.pool}</button>{x.insufficient && <Insufficient n={x.selected ?? 0} min={minSel} />}
                   {!!x.shortfall && <span className="text-xs text-ink-3" title="目標家數不足，不補入">少 {x.shortfall}</span>}</span>
               : <Badge>{STATUS[x.status] ?? x.status}</Badge> },
             { key: "ret", label: "總報酬", align: "right", value: (x) => x.total_return_pct, render: (x) => pct(x.total_return_pct) },
