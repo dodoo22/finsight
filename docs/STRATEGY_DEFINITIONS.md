@@ -1,7 +1,7 @@
 # 策略定義（策略 #1–#6）
 
 > 依資料庫 `strategy_versions` 中各策略**最新版本**實際儲存的定義整理（2026-12-13）。若策略日後改版，以資料庫為準。
-> 策略 #7「A–E 現金流財務評分 v3」另見 [STRATEGY_AE_CASHFLOW_V3.md](STRATEGY_AE_CASHFLOW_V3.md)。
+> 策略 #7「A–E 現金流財務評分 v3」另見 [STRATEGY_AE_CASHFLOW_V3.md](STRATEGY_AE_CASHFLOW_V3.md)；策略 #8「A–E 原始規則量化版」（D 為稅前淨利）見 [STRATEGY_AE_ORIGINAL.md](STRATEGY_AE_ORIGINAL.md)。
 > 判定、分類與評分的完整規則見 [RULES_AND_SCORING.md](RULES_AND_SCORING.md)。
 
 | # | 策略 | 版本 | 規則格式 | 軟性給分 | 硬性 | 軟性 |
