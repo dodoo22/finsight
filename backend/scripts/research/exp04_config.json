@@ -1,0 +1,39 @@
+{
+  "study": "EXP04：IC 設計產業混合財務評分策略之投資績效驗證（探索性績效驗證，非獨立樣本外驗證）",
+  "industry": "ic_design",
+  "runs": [
+    {"label": "main", "source_experiment": 27,
+     "name": "EXP04_IC設計_混合財務訊號正式回測（主要：固定共同母體）",
+     "expected": {"pool": [67, 76, 77], "selected": [14, 16, 16]}},
+    {"label": "sensitivity", "source_experiment": 28,
+     "name": "EXP04_IC設計_混合財務訊號正式回測（敏感度：14項條件齊全樣本）",
+     "expected": {"pool": [57, 61, 66], "selected": [12, 13, 14]}}
+  ],
+  "keep_items": [
+    {"key": "s8", "label": "M0", "strategy_id": 8, "version": 1},
+    {"key": "s9", "label": "M1", "strategy_id": 9, "version": 2},
+    {"key": "s11", "label": "M3", "strategy_id": 11, "version": 2},
+    {"key": "piotroski", "label": "FSCORE"},
+    {"key": "metric:roe", "label": "ROE"},
+    {"key": "metric:roa", "label": "ROA"},
+    {"key": "metric:roic", "label": "ROIC"},
+    {"key": "metric:operating_margin", "label": "OPM"}
+  ],
+  "mixed": [
+    {"key": "mixed:H3", "label": "H3", "name": "H3：M0（A–E 原始）百分位 × 0.5 ＋ 營業利益率百分位 × 0.5",
+     "components": [{"item": "s8", "weight": 0.5}, {"item": "metric:operating_margin", "weight": 0.5}]},
+    {"key": "mixed:H6", "label": "H6", "name": "H6：M3（移除 C6）百分位 × 0.5 ＋ 營業利益率百分位 × 0.5",
+     "components": [{"item": "s11", "weight": 0.5}, {"item": "metric:operating_margin", "weight": 0.5}]},
+    {"key": "mixed:H9", "label": "H9", "name": "H9：M1（C3 權重加倍）百分位 × 0.5 ＋ 營業利益率百分位 × 0.5",
+     "components": [{"item": "s9", "weight": 0.5}, {"item": "metric:operating_margin", "weight": 0.5}]}
+  ],
+  "order": ["s8", "s9", "s11", "mixed:H3", "mixed:H6", "mixed:H9", "piotroski",
+            "metric:roe", "metric:roa", "metric:roic", "metric:operating_margin"],
+  "limitations": [
+    "三個期間的資料都曾參與先前的探索分析（EXP01–EXP03B），本實驗是探索性績效驗證，不是獨立的樣本外驗證。",
+    "混合模型權重固定 50：50，沒有做權重最佳化；結果不論好壞全部保留，不依結果調整權重、條件或樣本。",
+    "研究目的是檢驗現金流訊號與營業利益率是否具互補價值，不假設混合模型一定優於比較基準。",
+    "固定共同母體沿用來源實驗實際使用的企業（依股票代號逐期核對）；百分位只在該母體內計算。",
+    "混合評分由研究腳本計算後交給既有的選股、回測與 Rank IC 函式；網站上的「重新執行」「複製設定」不會重建混合模型。"
+  ]
+}
