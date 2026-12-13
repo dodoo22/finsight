@@ -20,8 +20,8 @@ function Box({ title, lines }: { title: string; lines: { label: string; value: s
   return (
     <div className="pop min-w-36 rounded-xl px-3 py-2.5 text-xs">
       <div className="mb-1.5 font-medium text-ink">{title}</div>
-      {lines.map((l) => (
-        <div key={l.label} className="flex items-center gap-2 text-ink-2">
+      {lines.map((l, i) => (
+        <div key={`${i}-${l.label}`} className="flex items-center gap-2 text-ink-2">
           {l.color && <span className="inline-block h-2 w-2 rounded-full" style={{ background: l.color }} />}
           <span className="flex-1">{l.label}</span>
           <span className="tabular font-medium text-ink">{l.value}</span>
@@ -254,7 +254,8 @@ export function SignedBars({ rows, fmt, height, domain, valueLabel, onPick, refL
         <Tooltip cursor={{ fill: s1.cursor, stroke: "none" }} content={({ active, payload }) => active && payload?.length ? (
           <Box title={String(payload[0].payload.name)} lines={[
             { label: valueLabel, value: fmt(Number(payload[0].value)) },
-            ...((payload[0].payload.detail as string[] | undefined) ?? []).map((d) => ({ label: d.split("：")[0], value: d.split("：").slice(1).join("：") })),
+            ...((payload[0].payload.detail as string[] | undefined) ?? []).map((d) => ({ label: d.split("：")[0], value: d.split("：").slice(1).join("：") }))
+              .filter((l) => l.label !== valueLabel),  // the measure shown on the bar is already the first line
           ]} />
         ) : null} />
         <Bar dataKey="value" name={valueLabel} radius={6} maxBarSize={14} isAnimationActive={false}
