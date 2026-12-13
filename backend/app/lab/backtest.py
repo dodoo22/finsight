@@ -13,8 +13,8 @@ from datetime import date
 from app.indicators.dataset import Dataset
 from app.lab import market, metric_rank, portfolio, stats
 from app.lab.pit import DEADLINE_NOTE, available_on, pit_dataset, pit_summary
-from app.lab.selection import (PIOTROSKI_ID, SelectionRule, completeness_report, is_complete, score_piotroski,
-                               score_strategy, select)
+from app.lab.selection import (PIOTROSKI_ID, SelectionRule, completeness_report, is_complete, piotroski_rule_text,
+                               score_piotroski, score_strategy, select)
 from app.rules.schema import StrategyDefinition
 
 FOLLOW_METRICS = [("roa", "ROA", "percent"), ("roe", "ROE", "percent"),
@@ -124,7 +124,7 @@ def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestPar
         if kind == "metric":
             rows = metric_rank.rescore(rows, metric_rank.parse(strategy)[1])
     if kind == "metric":
-        chosen = metric_rank.select_top(rows, p.selection.top_n)
+        chosen = metric_rank.select_top(rows, p.selection.top_n, p.selection)
     else:
         chosen = select(rows, p.selection, baseline)
     completeness = completeness_report(rows, p.selection, baseline)
@@ -149,8 +149,8 @@ def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestPar
     result = {
         "pit": pit_summary(pds, p.as_of), "period": {"start": p.as_of.isoformat(), "end": p.end.isoformat()},
         "universe_size": len(rows), "selected_count": len(chosen),
-        "selection_rule": ("Piotroski F-Score ≥ %d（九項訊號皆有資料）" % p.selection.piotroski_min if kind == "piotroski"
-                           else metric_rank.describe(strategy, p.selection.top_n or metric_rank.DEFAULT_TOP_N)
+        "selection_rule": (piotroski_rule_text(p.selection) if kind == "piotroski"
+                           else metric_rank.describe(strategy, p.selection.top_n or metric_rank.DEFAULT_TOP_N, p.selection)
                            if kind == "metric" else p.selection.describe()),
         "classification_counts": {k: sum(r["classification"] == k for r in rows)
                                   for k in ("full", "partial", "insufficient", "fail")},
@@ -162,6 +162,9 @@ def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestPar
                     for r in rows],
         "industry_distribution": _industries(chosen),
     }
+    ties = cutoff_ties(rows, chosen, kind, p.selection)
+    if ties:
+        result["cutoff_ties"] = ties
     if kind == "metric":
         result["metric_rank"] = metric_rank.report(rows, strategy)
     if restrict is not None:
@@ -172,8 +175,32 @@ def run_period(full: Dataset, strategy: StrategyDefinition | str, p: BacktestPar
         if progress:
             progress("計算全體樣本的後續報酬")
         pop_rows = [r for r in rows if is_complete(r)] if (p.selection.require_complete and not baseline) else rows
-        result["population"] = population_analysis(full, pop_rows, p, base_fy, return_cache)
+        result["population"] = population_analysis(full, pop_rows, p, base_fy, return_cache, kind)
     return result
+
+
+TIE_RULE = {"rules": "評分由高至低，同分依股票代號由小到大", "piotroski": "F-Score 由高至低，同分依股票代號由小到大",
+            "metric": "指標原始值依所選方向排序，同值依股票代號由小到大"}
+
+
+def cutoff_ties(rows: list[dict], chosen: list[dict], kind: str, rule: SelectionRule) -> dict | None:
+    """Top-N cut: how many companies share the value of the last one taken (they are split by the fixed tie rule)."""
+    if not chosen or (kind != "metric" and rule.mode not in ("top_n", "top_pct")):
+        return None
+    if kind == "metric":
+        key, pool = "metric_value", [r for r in rows if r["metric_value"] is not None]
+    elif kind == "piotroski":
+        key, pool = "f_score", [r for r in rows if r["classification"] != "insufficient"]
+    else:
+        key = "score"
+        pool = [r for r in rows if r["classification"] in ("full", "partial") and r["score"] is not None
+                and (is_complete(r) or not rule.require_complete)]
+    v = chosen[-1][key]
+    tied = [r for r in pool if r[key] == v]
+    inc = {r["code"] for r in chosen}
+    return {"value": v, "field": key, "tied": len(tied), "included": sum(r["code"] in inc for r in tied),
+            "left_out": sorted(r["code"] for r in tied if r["code"] not in inc)[:50], "rule": TIE_RULE[kind],
+            "note": "同分排序只用固定規則，不使用任何選股日之後的資料（例如後續報酬）。"}
 
 
 def _industries(rows: list[dict]) -> list[dict]:
@@ -184,10 +211,14 @@ def _industries(rows: list[dict]) -> list[dict]:
 
 
 def population_analysis(full: Dataset, rows: list[dict], p: BacktestParams, base_fy: str,
-                        return_cache: dict | None = None) -> dict:
-    """Score vs later return / ROE for every scored company in the population (not only the selected ones)."""
+                        return_cache: dict | None = None, kind: str = "rules") -> dict:
+    """Score vs later return / ROE for every scored company in the population (not only the selected ones).
+
+    Rule strategies keep their hard conditions (population "hard_pass" = 完全符合＋部分符合). For the Piotroski
+    baseline the F threshold is only a selection rule, so its population is every company with all nine signals.
+    """
     pop = [r for r in rows if r["score"] is not None and
-           (p.population == "all_scored" or r["classification"] in ("full", "partial"))]
+           (p.population == "all_scored" or kind == "piotroski" or r["classification"] in ("full", "partial"))]
     labels = full.periods["annual"]
     next_fy = None
     if base_fy in labels:
@@ -228,9 +259,14 @@ def population_analysis(full: Dataset, rows: list[dict], p: BacktestParams, base
         g = [x for x in items if lo <= x["score"] < hi]
         bins.append({"range": [lo, min(hi, 100)], "n": len(g), "return": stats.describe([x["return_pct"] for x in g]),
                      "roe_next": stats.describe([x["roe_next"] for x in g])})
+    definition = ("九項訊號皆有資料的企業（F 門檻只用於入選）" if kind == "piotroski"
+                  else "指標有值的企業" if kind == "metric"
+                  else "通過硬性條件且有評分的企業" if p.population == "hard_pass" else "所有有評分的企業")
     return {
-        "definition": "通過硬性條件且有評分的企業" if p.population == "hard_pass" else "所有有評分的企業",
-        "n": len(items), "excluded": excluded,
+        "definition": definition, "candidates": len(pop), "n": len(items), "excluded": excluded,
+        "n_roe_next": sum(x["roe_next"] is not None for x in items),
+        "ranking_note": "Spearman 等級相關：分數（Piotroski 為 F-Score；單一指標為依所選方向的百分位）越高代表排名越前，"
+                        "ρ > 0 表示排名越前、後續值越高；同分以平均名次處理；只用兩者皆有值的企業，n 為實際配對數。",
         "next_fiscal_year": labels[next_fy] if next_fy is not None else None,
         "spearman_return": ret_rho, "spearman_roe_next": roe_rho,
         "groups": group_rows, "bins": bins,

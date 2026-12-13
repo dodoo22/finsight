@@ -165,6 +165,8 @@ def _k(v: float | None) -> float | None:
 DEBT_LINES = ("ShortTermBorrowings", "ShortTermNotesAndBillsPayable", "BondsPayable", "LongtermBorrowings",
               "LongtermLiabilitiesCurrentPortion", "CurrentPortionOfBondsPayable", "CurrentPortionOfLongTermBorrowings")
 AR_LINES = ("AccountsReceivableNet", "AccountsReceivableDuefromRelatedPartiesNet", "NotesReceivableNet")
+# FinMind has no separate notes-payable line, so accounts payable = trade payables + related-party payables
+AP_LINES = ("AccountsPayable", "AccountsPayableToRelatedParties")
 
 
 def _income(d: dict[str, float]) -> dict:
@@ -183,6 +185,7 @@ def _income(d: dict[str, float]) -> dict:
 
 def _balance(d: dict[str, float]) -> dict:
     ar = [d[k] for k in AR_LINES if k in d]
+    ap = [d[k] for k in AP_LINES if k in d]
     share_capital = _first(d, "OrdinaryShare", "CapitalStock")
     return {
         "total_assets": _k(_first(d, "TotalAssets")),
@@ -193,6 +196,8 @@ def _balance(d: dict[str, float]) -> dict:
         "cash": _k(_first(d, "CashAndCashEquivalents")),
         "inventory": _k(_first(d, "Inventories")),
         "accounts_receivable": _k(sum(ar)) if ar else None,
+        "accounts_payable": _k(sum(ap)) if ap else None,
+        "ppe_net": _k(_first(d, "PropertyPlantAndEquipment")),
         "interest_bearing_debt": _k(sum(d.get(k, 0.0) for k in DEBT_LINES)),
         # share capital (NTD) / NT$10 par = shares; / 1000 = thousand shares
         "shares_outstanding": None if share_capital is None else share_capital / 10 / 1000,

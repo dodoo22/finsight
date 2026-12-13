@@ -125,6 +125,8 @@ def _fmt(v: float | None, unit: str | None) -> str:
         return f"{v:,.2f} 元"
     if unit == "shares_k":
         return f"{v:,.0f} 千股"
+    if unit == "days":
+        return f"{v:,.1f} 天"
     return f"{v:,.4g}"
 
 

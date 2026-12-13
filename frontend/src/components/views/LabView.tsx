@@ -27,7 +27,7 @@ const TABS: { value: Tab; label: string }[] = [
   { value: "quality", label: "資料品質" },
   { value: "records", label: "實驗紀錄" },
 ];
-const KIND_TAB: Record<Kind, Tab> = { backtest: "backtest", compare: "compare", conditions: "conditions", weights: "weights", missing: "quality" };
+const KIND_TAB: Record<Kind, Tab> = { backtest: "backtest", compare: "compare", conditions: "conditions", weights: "weights", missing: "quality", industry: "compare" };
 
 export function LabView() {
   const sp = useSearchParams();
@@ -60,7 +60,7 @@ export function LabView() {
             <div className="mb-4 rounded-lg bg-well px-4 py-2 text-[13px] text-ink-2">已帶入實驗設定，可修改後重新執行（原實驗紀錄不受影響）。</div>
           )}
           {tab === "backtest" && <BacktestTab key={copied?.n ?? 0} meta={meta} initial={initial("backtest")} />}
-          {tab === "compare" && <CompareTab key={copied?.n ?? 0} meta={meta} initial={initial("compare")} />}
+          {tab === "compare" && <CompareTab key={copied?.n ?? 0} meta={meta} initial={initial("compare") ?? initial("industry")} />}
           {tab === "conditions" && <ConditionsTab key={copied?.n ?? 0} meta={meta} initial={initial("conditions")} />}
           {tab === "weights" && <WeightsTab key={copied?.n ?? 0} meta={meta} initial={initial("weights")} />}
           {tab === "quality" && <QualityTab key={copied?.n ?? 0} meta={meta} initial={initial("missing")} />}

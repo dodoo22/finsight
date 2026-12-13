@@ -49,6 +49,8 @@
 | 股東權益 | EquityAttributableToOwnersOfParent（無則 Equity） | 歸屬母公司 |
 | 總資產、總負債、流動資產、流動負債、現金、存貨 | TotalAssets、Liabilities、CurrentAssets、CurrentLiabilities、CashAndCashEquivalents、Inventories | |
 | 應收帳款 | AccountsReceivableNet + 關係人 + NotesReceivableNet | 有列示者加總 |
+| 應付帳款 | AccountsPayable + AccountsPayableToRelatedParties | 有列示者加總，都未列示為缺值；FinMind 沒有應付票據科目，因此與應收帳款（含應收票據）口徑不完全對稱 |
+| 不動產、廠房及設備淨額 | PropertyPlantAndEquipment | 未列示為缺值 |
 | 有息負債 | 短期借款、應付短期票券、應付公司債、長期借款、一年內到期長期負債 | 有列示者加總；**都未列示視為 0** |
 | 流通在外股數 | OrdinaryShare ÷ 面額 10 元 | 名稱帶「*」者（面額非 10 元，例如國巨*）改以 歸屬母公司淨利 ÷ EPS 估算 |
 | 營業／投資／籌資現金流 | CashFlowsFromOperatingActivities、CashProvidedByInvestingActivities、CashFlowsProvidedFromFinancingActivities | 累計 → 單季：本季累計 − 上季累計；缺上季則該季為缺值 |
@@ -122,10 +124,17 @@ uv run python -m app.data.finmind --activate            # 匯入後切換為 Fin
 - 存活者偏誤：FinMind 的公司清單只有目前上市櫃的公司，已下市企業不在樣本中。
 - 依產業匯入：`GET /api/data/finmind/catalog` 依 `TaiwanStockInfo` 分產業列出總數、已匯入數、已快取數；已快取的公司重新匯入不會再請求。
 
+## 產業研究使用的資料
+
+- 應付帳款、不動產廠房及設備淨額是 2026-12-13 新增的欄位。既有資料以 `python -m app.data.backfill_fields` 從本機 FinMind 快取重建：逐家重新解析，只有在既有欄位（營收、淨利、總資產等）與資料庫完全一致時才寫入新欄位；實際執行 2036 家、80,668 列更新、0 筆不一致，原有數值未改變。
+- 研究產業分類：櫃買中心產業價值鏈資訊平台（https://ic.tpex.org.tw/introduce.php?ic=D000 ，2026-12-13 讀取）快照與 FinMind 官方產業別，見 [RESEARCH_LAB.md](RESEARCH_LAB.md) 第 9 節。
+- 研發費用：FinMind 損益表只有營業費用合計，沒有研發費用科目，研發費用率標示「資料尚未支援」。
+
 ## 尚未處理
 
 - 金融業（銀行、保險、證券、金控）財報。
 - 實際公告日（目前以法定申報期限保守代替）。
 - 已下市企業的財報與股價（存活者偏誤）；還原股價（減資、分割、現金增資）。
 - 定期自動更新（目前為手動匯入）。
+- 研發費用（需要 MOPS 財報附註或其他來源）。
 - TWSE／TPEx OpenAPI 最新一季資料（可作為 FinMind 的交叉驗證）。

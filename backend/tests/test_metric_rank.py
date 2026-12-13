@@ -88,3 +88,28 @@ def test_backtest_top_n_and_common_sample():
     assert roe["codes"] == ["A", "B"] and out["common_sample"]["common"] == 2
     assert "population" in roe and "spearman_roe_next" in roe["population"]
     assert compare.run(ds2, sts, p)["common_sample"] == {"enabled": False}
+
+
+def test_company_panel_keeps_whole_population_and_leaves_missing_empty():
+    from app.lab import panel
+    ds = _ds({"A": _fin(30), "B": _fin(-20), "C": {**_fin(5), "total_assets": None}, "D": _fin(None)})
+    rules = StrategyDefinition.model_validate(strategy(cmp("x", "roa", ">", 0, type_="soft"), cmp("h", "roe", ">", 0)))
+    sts = [{"key": "s1", "id": 1, "name": "規則", "definition": rules},
+           {"key": "metric:roe:desc", "name": "ROE", "definition": "metric:roe:desc"}]
+    base = backtest.BacktestParams(as_of=date(2024, 6, 1), end=date(2024, 12, 31), selection=SelectionRule("top_n", top_n=1))
+    cols, rows, doc = panel.build(ds, sts, [(date(2024, 6, 1), date(2024, 12, 31))], base, common_only=True, experiment_id=9)
+    by = {r["code"]: r for r in rows}
+    assert set(by) == {"A", "B", "C", "D"}                                   # whole population, not only the selected one
+    assert by["A"]["s1_selected"] is True and by["B"]["s1_selected"] is False
+    assert by["B"]["s1_hard_pass"] is False and by["B"]["s1_exclusion_reason"] == "未通過硬性條件"
+    assert by["B"]["pit_roe"] < 0 and by["B"]["rank_roe_desc_value"] < 0       # negatives kept
+    assert by["D"]["pit_roe"] is None and "roe" in by["D"]["pit_missing_reasons"]  # missing stays empty, with a reason
+    assert by["D"]["rank_roe_desc_in_analysis_population"] is False and by["D"]["rank_roe_desc_exclusion_reason"]
+    assert by["D"]["s1_x"] in ("missing", "pass", "fail") and by["C"]["s1_x"] == "missing"
+    assert by["A"]["post_return_pct"] is None and by["A"]["post_return_missing_reason"]  # no prices in tests → empty
+    assert by["C"]["in_common_sample"] is False and by["A"]["in_common_sample"] is True
+    timing = {d["column"]: d["timing"] for d in doc}
+    assert timing["pit_roe"] == "選股日可得" and timing["post_roe_next"] == "後續觀察"
+    assert set(cols) >= {"pit_f_score", "post_roa_next", "s1_hard_status", "s1_h", "rank_roe_desc_percentile"}
+    text = panel.to_csv(cols, rows)
+    assert text.splitlines()[0].startswith("experiment_id,period_start") and not text.startswith("﻿")

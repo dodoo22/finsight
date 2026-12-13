@@ -240,7 +240,7 @@ def test_research_lab_needs_real_data_and_records_experiments(client):
         r = client.post("/api/lab/experiments", json=body)
         assert r.status_code == 202
         j = jobs.wait(r.json()["job_id"], timeout=30)
-        assert j["status"] == "done", j
+        assert j["status"] == "done", j.get("error")
         eid = j["experiment_id"]
         e = client.get(f"/api/lab/experiments/{eid}").json()
         assert e["kind"] == "conditions" and e["name"] == "API 測試"
@@ -257,3 +257,68 @@ def test_research_lab_needs_real_data_and_records_experiments(client):
         assert client.get("/api/lab/jobs/nope").status_code == 404
     finally:
         client.put("/api/data/source", json={"source": "simulated"})
+
+
+def test_industry_meta_preferences_and_study_flow(client):
+    from app.lab import jobs
+
+    m = client.get("/api/lab/industry/meta").json()
+    lib = {x["key"]: x for x in m["metric_library"]}
+    assert lib["debt_ratio"]["direction"] == "none" and lib["pe"]["direction"] == "asc"
+    assert lib["rd_ratio"]["data_status"] == "unsupported"
+    assert m["defaults"]["industries"] == ["semi_mfg", "ic_design", "food"]
+    # preferences: every change is a new version; restoring the default is a new version too
+    v0 = client.get("/api/lab/metric-preferences").json()["version"]
+    assert client.post("/api/lab/metric-preferences", json={"metric": "debt_ratio", "direction": "range",
+                                                             "range": [60, 20]}).status_code == 422
+    s1 = client.post("/api/lab/metric-preferences", json={"metric": "debt_ratio", "direction": "asc"}).json()
+    assert s1["version"] == v0 + 1 and s1["overrides"]["debt_ratio"]["direction"] == "asc"
+    s2 = client.post("/api/lab/metric-preferences", json={"metric": "debt_ratio", "direction": None}).json()
+    assert s2["version"] == v0 + 2 and "debt_ratio" not in s2["overrides"]
+    assert len(client.get("/api/lab/metric-preferences").json()["history"]) >= 2
+
+    period = [{"start": "2026-04-01", "end": "2026-12-01"}]  # the test DB holds FY2025 real data only
+    assert client.put("/api/data/source", json={"source": "finmind"}).status_code == 200
+    try:
+        bad = client.post("/api/lab/experiments", json={"kind": "industry", "params": {
+            "periods": period, "selection": {"mode": "full"}}})
+        assert bad.status_code == 422
+        bad2 = client.post("/api/lab/experiments", json={"kind": "industry", "params": {
+            "periods": period, "strategies": [{"baseline": "metric:roe:desc"}]}})
+        assert bad2.status_code == 422
+        r = client.post("/api/lab/experiments", json={"kind": "industry", "name": "產業研究測試", "params": {
+            "periods": period, "strategies": [{"baseline": "piotroski"}],
+            "selection": {"mode": "top_pct", "top_pct": 20}}})
+        assert r.status_code == 202, r.text
+        j = jobs.wait(r.json()["job_id"], timeout=60)
+        assert j["status"] == "done", j.get("error")
+        eid = j["experiment_id"]
+        e = client.get(f"/api/lab/experiments/{eid}").json()
+        assert e["kind"] == "industry" and "panel" not in e["result"]
+        assert e["meta"]["metric_settings"]["config_version"] == "metric-defaults-2026-12-13.1"
+        assert e["meta"]["classification"]["version"].startswith("industry-v1")
+        assert set(e["tables"]) >= {"matrix", "effectiveness", "quintiles", "portfolio", "conditions", "coverage"}
+        long = client.get(f"/api/lab/experiments/{eid}/export", params={"format": "panel"})
+        assert long.status_code == 200 and long.text.startswith("experiment_id,period_start")
+        cols = client.get(f"/api/lab/experiments/{eid}/export", params={"format": "panel_columns"}).text
+        assert "industry_pct_rank" in cols and "#note" in cols
+        q = client.get(f"/api/lab/experiments/{eid}/export", params={"format": "csv", "table": "quintiles"})
+        assert q.status_code == 200 and not q.text.startswith("﻿")
+        assert "產業 × 策略矩陣" in client.get(f"/api/lab/experiments/{eid}/export", params={"format": "md"}).text
+        client.delete(f"/api/lab/experiments/{eid}")
+    finally:
+        client.put("/api/data/source", json={"source": "simulated"})
+
+
+def test_derive_strategy_keeps_parent_reference_and_definition(client):
+    base = client.post("/api/strategies", json={"name": "原始", "description": "d", "definition": DEF}).json()
+    r = client.post(f"/api/strategies/{base['id']}/derive", json={
+        "name": "原始－食品工業改良版", "research_industries": ["food"], "hypothesis": "假設", "reason": "原因"})
+    assert r.status_code == 201
+    d = r.json()
+    assert d["research"]["parent_id"] == base["id"] and d["research"]["parent_version"] == 1
+    assert d["research"]["exploratory"] is True and d["definition"] == base["definition"]
+    assert client.get(f"/api/strategies/{base['id']}").json()["research"] is None      # original untouched
+    assert client.post(f"/api/strategies/{base['id']}/derive", json={"name": "x", "research_industries": ["bank"]}).status_code == 422
+    u = client.put(f"/api/strategies/{d['id']}/research", json={"reason": "新原因"}).json()
+    assert u["research"]["reason"] == "新原因" and u["research"]["hypothesis"] == "假設"

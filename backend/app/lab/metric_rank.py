@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from app.indicators.dataset import Dataset
 from app.indicators.registry import METRICS
-from app.lab.selection import SNAPSHOT_METRICS, universe_filter
+from app.lab.selection import SNAPSHOT_METRICS, SelectionRule, cut_count, universe_filter
 
 PREFIX = "metric:"
 DEFAULT_TOP_N = 20
@@ -32,12 +32,21 @@ LIMITATIONS = [
 ]
 
 
-def metric_choices() -> list[dict]:
+def default_direction(metric: str, research: dict | None = None) -> str:
+    """desc | asc | none. Research settings first; otherwise the registry flag, where an undefined preference
+    (higher_is_better None) means *no* default direction — never silently "higher is better"."""
+    if research and metric in research and research[metric]["direction"] in ("desc", "asc", "none"):
+        return research[metric]["direction"]
+    hib = METRICS[metric].higher_is_better
+    return "none" if hib is None else ("asc" if hib is False else "desc")
+
+
+def metric_choices(research: dict | None = None) -> list[dict]:
     out = []
     for k, m in METRICS.items():
         if m.category in CATEGORIES and "annual" in m.frequencies:
             out.append({"key": k, "name": m.name, "unit": m.unit, "category": m.category,
-                        "default_direction": "asc" if m.higher_is_better is False else "desc",
+                        "default_direction": default_direction(k, research),
                         "higher_is_better": m.higher_is_better})
     return out
 
@@ -71,9 +80,11 @@ def name(key: str) -> str:
     return f"{METRICS[metric].name} 單一指標排名（{DIRECTION_LABEL[direction]}）"
 
 
-def describe(key: str, top_n: int) -> str:
+def describe(key: str, top_n: int, rule: SelectionRule | None = None) -> str:
     metric, direction = parse(key)
-    return f"依 {METRICS[metric].name} 原始數值{DIRECTION_LABEL[direction]}排序，取前 {top_n} 名（缺值企業不參與排名）"
+    take = (f"前 {rule.top_pct or 20:g}%（家數＝⌈X% × 有值家數⌉）" if rule is not None and rule.mode == "top_pct"
+            else f"前 {top_n} 名")
+    return f"依 {METRICS[metric].name} 原始數值{DIRECTION_LABEL[direction]}排序，取{take}（缺值企業不參與排名）"
 
 
 def baselines() -> list[dict]:
@@ -106,12 +117,13 @@ def rescore(rows: list[dict], direction: str) -> list[dict]:
     return out
 
 
-def score_metric(ds: Dataset, key: str, industries=None, markets=None) -> list[dict]:
+def score_metric(ds: Dataset, key: str, industries=None, markets=None, codes=None) -> list[dict]:
     metric, direction = parse(key)
     i = ds.latest_index("annual")
     period = ds.label_at("annual", i)
     rows = []
-    for c in universe_filter(ds, sorted(ds.companies), industries, markets):
+    base = sorted(ds.companies) if codes is None else sorted(c for c in codes if c in ds.companies)
+    for c in universe_filter(ds, base, industries, markets):
         co = ds.companies[c]
         p = ds.point(c, metric, "annual", i)
         ok = p.value is not None
@@ -125,9 +137,13 @@ def score_metric(ds: Dataset, key: str, industries=None, markets=None) -> list[d
     return rescore(rows, direction)
 
 
-def select_top(rows: list[dict], top_n: int | None) -> list[dict]:
-    n = max(1, top_n or DEFAULT_TOP_N)
-    return [r for r in rows if r["metric_value"] is not None][:n]
+def select_top(rows: list[dict], top_n: int | None, rule: SelectionRule | None = None) -> list[dict]:
+    """First N (or X %, rule.mode == "top_pct") of the ranked rows that have a value. Other modes keep the
+    original behaviour: top N with DEFAULT_TOP_N."""
+    valid = [r for r in rows if r["metric_value"] is not None]
+    if rule is not None and rule.mode == "top_pct":
+        return valid[: cut_count(len(valid), rule)]
+    return valid[: max(1, top_n or DEFAULT_TOP_N)]
 
 
 def report(rows: list[dict], key: str, limit: int = 300) -> dict:

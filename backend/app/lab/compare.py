@@ -11,10 +11,30 @@ from app.lab.selection import SNAPSHOT_METRICS
 def _pop_summary(pop: dict) -> dict:
     """Score/rank vs later outcomes, per strategy: Spearman and the next-year ROE / return by tercile."""
     return {"n": pop.get("n"), "definition": pop.get("definition"), "next_fiscal_year": pop.get("next_fiscal_year"),
+            "candidates": pop.get("candidates"), "n_roe_next": pop.get("n_roe_next"),
+            "no_price": len(pop.get("excluded") or []), "ranking_note": pop.get("ranking_note"),
             "spearman_return": pop.get("spearman_return"), "spearman_roe_next": pop.get("spearman_roe_next"),
             "groups": [{"group": g["group"], "label": g["label"], "n": g["n"], "value_range": g.get("value_range"),
                         "return_median": g["return"]["median"], "roe_next_median": g["roe_next"]["median"],
                         "roe_next_n": g["roe_next"]["n"]} for g in pop.get("groups", [])]}
+
+
+def _sample(r: dict, definition, restrict) -> dict:
+    """Sample sizes at each stage, so differences between strategies can be traced (nothing is changed here)."""
+    kind = strategy_kind(definition)
+    cc = r["classification_counts"]
+    if kind == "rules":
+        passed, label = cc.get("full", 0) + cc.get("partial", 0), "通過硬性條件"
+    elif kind == "piotroski":
+        passed, label = r["universe_size"] - cc.get("insufficient", 0), "九項訊號齊全（無硬性條件）"
+    else:
+        passed, label = (r.get("metric_rank") or {}).get("ranked"), "指標有值（無硬性條件）"
+    pop = r.get("population") or {}
+    return {"common": len(restrict) if restrict is not None else None, "universe": r["universe_size"],
+            "hard_fail": cc.get("fail", 0) if kind == "rules" else None,
+            "insufficient": cc.get("insufficient", 0),
+            "eligible": passed, "eligible_label": label, "population": pop.get("candidates"),
+            "with_return": pop.get("n"), "with_roe_next": pop.get("n_roe_next")}
 
 
 def common_sample(full: Dataset, strategies: list[dict], p: BacktestParams) -> tuple[dict, dict, set[str]]:
@@ -72,6 +92,8 @@ def run(full: Dataset, strategies: list[dict], p: BacktestParams, min_selected: 
                     "universe_size": r["universe_size"], "classification_counts": r["classification_counts"],
                     "completeness": {k2: v2 for k2, v2 in r["completeness"].items() if k2 != "companies"},
                     "population": _pop_summary(r.get("population") or {}),
+                    "sample": _sample(r, s["definition"], restrict),
+                    "cutoff_ties": r.get("cutoff_ties"),
                     "metric_rank": {k2: v2 for k2, v2 in r["metric_rank"].items() if k2 != "missing_companies"}
                     if r.get("metric_rank") else None,
                     "positions": [{"code": x["code"], "name": x["name"], "score": x["score"],

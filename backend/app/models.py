@@ -41,6 +41,8 @@ RAW_FIELDS: dict[str, tuple[str, str, str]] = {
     "cash": ("現金及約當現金", "balance", "千元"),
     "inventory": ("存貨", "balance", "千元"),
     "accounts_receivable": ("應收帳款", "balance", "千元"),
+    "accounts_payable": ("應付帳款", "balance", "千元"),
+    "ppe_net": ("不動產、廠房及設備淨額", "balance", "千元"),
     "interest_bearing_debt": ("有息負債", "balance", "千元"),
     "operating_cash_flow": ("營業活動現金流", "cashflow", "千元"),
     "investing_cash_flow": ("投資活動現金流", "cashflow", "千元"),
@@ -98,6 +100,8 @@ class FinancialStatement(Base):
     cash: Mapped[float | None] = mapped_column(Float, nullable=True)
     inventory: Mapped[float | None] = mapped_column(Float, nullable=True)
     accounts_receivable: Mapped[float | None] = mapped_column(Float, nullable=True)
+    accounts_payable: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ppe_net: Mapped[float | None] = mapped_column(Float, nullable=True)
     interest_bearing_debt: Mapped[float | None] = mapped_column(Float, nullable=True)
     operating_cash_flow: Mapped[float | None] = mapped_column(Float, nullable=True)
     investing_cash_flow: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -121,6 +125,9 @@ class Strategy(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # research provenance of an improved strategy: parent strategy / version, target research industries,
+    # hypothesis and reason (None for ordinary strategies)
+    research: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     versions: Mapped[list[StrategyVersion]] = relationship(
         back_populates="strategy", cascade="all, delete-orphan", order_by="StrategyVersion.version"
@@ -203,6 +210,44 @@ class Experiment(Base):
     result: Mapped[dict] = mapped_column(JSON)
     seed: Mapped[int | None] = mapped_column(Integer, nullable=True)
     duration_s: Mapped[float] = mapped_column(Float, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ResearchClassification(Base):
+    """Research sub-industry of a company under one classification version (the original ``companies.industry``
+    is never changed). Rows of a version are written once and never edited, so experiments that recorded the
+    version can be traced back exactly."""
+
+    __tablename__ = "research_classifications"
+    __table_args__ = (UniqueConstraint("version", "code"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    version: Mapped[str] = mapped_column(String(48), index=True)
+    code: Mapped[str] = mapped_column(String(16), index=True)
+    name: Mapped[str] = mapped_column(String(64))
+    raw_industry: Mapped[str] = mapped_column(String(32))
+    research_industry: Mapped[str | None] = mapped_column(String(16), nullable=True)  # semi_mfg | ic_design | food
+    status: Mapped[str] = mapped_column(String(16))  # classified | excluded | unclassified
+    source: Mapped[str] = mapped_column(Text)
+    source_url: Mapped[str] = mapped_column(Text, default="")
+    source_nodes: Mapped[list] = mapped_column(JSON, default=list)
+    rule: Mapped[str] = mapped_column(Text, default="")
+    note: Mapped[str] = mapped_column(Text, default="")
+    valid_from: Mapped[date | None] = mapped_column(Date, nullable=True)  # date the source was read
+    valid_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MetricPreferenceVersion(Base):
+    """A researcher's ranking preferences for indicators (direction / range), saved as a new version on every
+    change. Formulas live in the indicator registry and are not stored here."""
+
+    __tablename__ = "metric_preference_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    version: Mapped[int] = mapped_column(Integer, unique=True)
+    overrides: Mapped[dict] = mapped_column(JSON, default=dict)  # metric -> {direction, range: [lo, hi], note}
+    note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

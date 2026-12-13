@@ -10,6 +10,7 @@ import { useApi } from "@/lib/hooks";
 import { KIND_LABEL, useLabJob, type Experiment, type ExperimentRow, type Kind } from "@/lib/lab";
 import { BacktestResult, type BacktestResultData } from "./BacktestTab";
 import { CompareResult } from "./CompareTab";
+import { IndustryResult, type IndustryData } from "./IndustryStudy";
 import { ConditionsResult } from "./ConditionsTab";
 import { JobBar } from "./common";
 import { MissingResult } from "./QualityTab";
@@ -24,6 +25,7 @@ export function ExperimentView({ exp }: { exp: Experiment }) {
     case "conditions": return <ConditionsResult exp={e} />;
     case "weights": return <WeightsResult exp={e} />;
     case "missing": return <MissingResult exp={e} />;
+    case "industry": return <IndustryResult exp={e as Experiment<IndustryData>} />;
   }
 }
 
@@ -44,6 +46,7 @@ function summaryText(e: ExperimentRow): string {
     case "conditions": return `${s.variants} 個設定・原始入選 ${s.base_selected ?? "—"} 家`;
     case "weights": return `${s.population} 家・模擬 ${s.mc_n ?? 0} 次・前 N 重疊 ${n(s.mc_top_overlap, 3)}`;
     case "missing": return `${s.population} 家・有缺失 ${s.with_missing} 家`;
+    case "industry": return `${((s.industries as string[]) ?? []).join("、")}・${s.periods} 期・${s.items} 項・${s.tests} 次檢定`;
   }
 }
 

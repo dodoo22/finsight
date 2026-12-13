@@ -114,6 +114,11 @@ export interface StrategySummary {
   created_at: string; updated_at: string; condition_count: number;
   last_run?: { id: number; run_at: string; counts: Record<Classification, number> } | null;
   definition?: StrategyDefinition;
+  /** provenance of a strategy derived from a research study (the original strategy is never modified) */
+  research?: {
+    parent_id?: number; parent_name?: string; parent_version?: number; research_industries?: string[];
+    hypothesis?: string; reason?: string; exploratory?: boolean; created_from?: string;
+  } | null;
 }
 export interface ParseResponse {
   mode: "llm" | "demo"; model: string | null; understanding: string; suggested_name: string; root_logic: "AND" | "OR";

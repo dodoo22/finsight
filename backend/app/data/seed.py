@@ -29,6 +29,9 @@ ADDED_COLUMNS = [
     ("paper_trades", "strategy_name", "VARCHAR(80) NOT NULL DEFAULT ''"),
     ("paper_trades", "classification", "VARCHAR(16) NOT NULL DEFAULT ''"),
     ("paper_trades", "score", "FLOAT"),
+    ("financial_statements", "accounts_payable", "FLOAT"),
+    ("financial_statements", "ppe_net", "FLOAT"),
+    ("strategies", "research", "JSON"),
 ]
 
 

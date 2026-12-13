@@ -6,9 +6,10 @@
 import { useEffect, useRef, useState } from "react";
 import { api, del, post } from "./api";
 
-export type Kind = "backtest" | "compare" | "conditions" | "weights" | "missing";
+export type Kind = "backtest" | "compare" | "conditions" | "weights" | "missing" | "industry";
 export const KIND_LABEL: Record<Kind, string> = {
   backtest: "歷史策略驗證", compare: "多策略比較", conditions: "條件影響分析", weights: "權重敏感度分析", missing: "缺失資料處理實驗",
+  industry: "產業研究",
 };
 
 export interface Stat { n: number; mean: number | null; median: number | null; std: number | null; min: number | null; max: number | null }
@@ -40,9 +41,13 @@ export interface Job {
 }
 
 export interface RankMetric {
-  key: string; name: string; unit: string; category: string; default_direction: "desc" | "asc"; higher_is_better: boolean | null;
+  key: string; name: string; unit: string; category: string; default_direction: "desc" | "asc" | "none"; higher_is_better: boolean | null;
 }
 export const isMetricKey = (k?: string | null) => !!k && k.startsWith("metric:");
+/** A ranking key built from an indicator's default direction. "none" (no default direction) leaves the direction
+ * empty so the researcher has to choose one; such a key is incomplete and cannot be run. */
+export const metricKeyFor = (m: RankMetric) => `metric:${m.key}:${m.default_direction === "none" ? "" : m.default_direction}`;
+export const incompleteMetricKey = (k?: string | null) => isMetricKey(k) && !/:(desc|asc)$/.test(k!);
 /** Display name of a single-metric ranking baseline key (presets come from meta.baselines). */
 export function metricKeyName(meta: LabMeta, key: string): string {
   const preset = meta.baselines.find((b) => b.key === key);
@@ -71,7 +76,7 @@ export const money = (v: number | null | undefined) =>
 /** Parse "0.1, 0.2 , 50" into numbers (blank / invalid parts are dropped). */
 export const parseList = (s: string) => s.split(/[,，\s]+/).filter((x) => x !== "").map(Number).filter(Number.isFinite);
 
-export const exportUrl = (id: number, format: "json" | "md" | "csv", table?: string) =>
+export const exportUrl = (id: number, format: "json" | "md" | "csv" | "panel" | "panel_columns", table?: string) =>
   `/api/lab/experiments/${id}/export?format=${format}${table ? `&table=${encodeURIComponent(table)}` : ""}`;
 
 // ---------------------------------------------------------------- background jobs

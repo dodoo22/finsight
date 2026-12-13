@@ -79,3 +79,48 @@ def terciles(items: list[dict], key: str) -> dict[str, list[dict]]:
 def jaccard(a: set, b: set) -> float | None:
     u = a | b
     return None if not u else round(len(a & b) / len(u), 4)
+
+
+QUANTILE_TIE_RULE = ("依原始值由低至高排序；同值企業一律放在同一組（以該同值區塊第一家的名次決定組別："
+                     "組別 = ⌊k × (名次 − 1) ÷ n⌋ + 1）。離散分數（A–E、F-Score）同分很多時，實際組數可能少於 k 組，"
+                     "各組家數也可能不相等；不會為了湊滿組數而拆開同分企業。")
+
+
+def quantile_groups(items: list[dict], key: str, k: int = 5, min_n: int | None = None) -> dict:
+    """Tie-preserving quantile groups on the raw value (group 1 = lowest). Rows without a value are left out.
+
+    Unlike ``terciles`` (kept unchanged for earlier experiments), companies with the same value never end up in
+    different groups. Returns {"groups": {g: [rows]}, "k": k, "actual": n_groups, "n": n} or a reason."""
+    xs = sorted([r for r in items if r.get(key) is not None], key=lambda r: (r[key], r["code"]))
+    n = len(xs)
+    need = min_n if min_n is not None else 2 * k
+    if n < need:
+        return {"groups": {}, "k": k, "actual": 0, "n": n, "note": f"有效樣本 {n} 家，少於 {need} 家，不分組"}
+    out: dict[int, list[dict]] = {}
+    i = 0
+    while i < n:
+        j = i
+        while j + 1 < n and xs[j + 1][key] == xs[i][key]:
+            j += 1
+        g = (k * i) // n + 1
+        out.setdefault(g, []).extend(xs[i:j + 1])
+        i = j + 1
+    return {"groups": out, "k": k, "actual": len(out), "n": n,
+            "note": None if len(out) == k else f"同值企業不拆開，實際只有 {len(out)} 組"}
+
+
+def bh_adjust(pvalues: list[float | None]) -> list[float | None]:
+    """Benjamini–Hochberg false-discovery-rate adjusted p-values (q-values); None stays None."""
+    idx = [i for i, p in enumerate(pvalues) if p is not None]
+    m = len(idx)
+    out: list[float | None] = [None] * len(pvalues)
+    if not m:
+        return out
+    order = sorted(idx, key=lambda i: pvalues[i])
+    prev = 1.0
+    for rank in range(m, 0, -1):
+        i = order[rank - 1]
+        q = min(prev, pvalues[i] * m / rank)
+        out[i] = q
+        prev = q
+    return out

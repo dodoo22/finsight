@@ -239,6 +239,49 @@ _reg(MetricDef("non_operating_ratio", "業外損益占稅前淨利比", "percent
 _reg(MetricDef("fcf_margin", "自由現金流量率", "percent", "現金流量",
                "(營業現金流 − 資本支出) ÷ 營業收入 × 100%",
                lambda c: (c.raw("operating_cash_flow") - c.raw("capex")) / _pos(c.raw("revenue"), "營業收入") * 100))
+_reg(MetricDef("ocf_margin", "營業現金流量率", "percent", "現金流量",
+               "營業活動現金流 ÷ 營業收入 × 100%",
+               lambda c: c.raw("operating_cash_flow") / _pos(c.raw("revenue"), "營業收入") * 100,
+               missing_rule="營業收入 ≤ 0 時為缺失值"))
+_reg(MetricDef("capex_to_revenue", "資本支出／營收", "percent", "現金流量",
+               "資本支出（取得不動產、廠房及設備，以正數儲存）÷ 營業收入 × 100%",
+               lambda c: c.raw("capex") / _pos(c.raw("revenue"), "營業收入") * 100,
+               higher_is_better=None, missing_rule="營業收入 ≤ 0 或資本支出無資料時為缺失值（不視為 0）"))
+_reg(MetricDef("inventory_turnover", "存貨週轉率", "times", "經營效率",
+               "營業成本 ÷ 平均存貨（平均 = (期初+期末)/2；季資料年化 ×4）",
+               lambda c: _pos(c.raw("cost_of_revenue"), "營業成本") * c.annualise / _pos(c.avg("inventory"), "平均存貨"),
+               missing_rule="缺少期初存貨、平均存貨 ≤ 0 或營業成本 ≤ 0 時為缺失值"))
+_reg(MetricDef("fixed_asset_turnover", "固定資產週轉率", "times", "經營效率",
+               "營業收入 ÷ 平均不動產、廠房及設備淨額（平均 = (期初+期末)/2；季資料年化 ×4）",
+               lambda c: c.raw("revenue") * c.annualise / _pos(c.avg("ppe_net"), "平均不動產、廠房及設備淨額"),
+               missing_rule="缺少期初資料或平均不動產、廠房及設備淨額 ≤ 0 時為缺失值"))
+
+
+def _days(stock: str, flow: str, flow_label: str):
+    def fn(c: Ctx) -> float:
+        return c.avg(stock) / _pos(c.raw(flow), flow_label) * 365
+    return fn
+
+
+_reg(MetricDef("days_inventory", "存貨週轉天數 DIO", "days", "經營效率",
+               "平均存貨 ÷ 營業成本 × 365", _days("inventory", "cost_of_revenue", "營業成本"),
+               higher_is_better=False, frequencies=("annual",),
+               missing_rule="僅提供年度資料；缺少期初存貨或營業成本 ≤ 0 時為缺失值"))
+_reg(MetricDef("days_receivable", "應收帳款週轉天數 DSO", "days", "經營效率",
+               "平均應收帳款及票據 ÷ 營業收入 × 365", _days("accounts_receivable", "revenue", "營業收入"),
+               higher_is_better=False, frequencies=("annual",),
+               missing_rule="僅提供年度資料；缺少期初應收帳款或營業收入 ≤ 0 時為缺失值"))
+_reg(MetricDef("days_payable", "應付帳款週轉天數 DPO", "days", "經營效率",
+               "平均應付帳款 ÷ 營業成本 × 365", _days("accounts_payable", "cost_of_revenue", "營業成本"),
+               higher_is_better=None, frequencies=("annual",),
+               missing_rule="僅提供年度資料；缺少期初應付帳款或營業成本 ≤ 0 時為缺失值"))
+_reg(MetricDef("cash_conversion_cycle", "現金轉換週期 CCC", "days", "經營效率",
+               "存貨週轉天數 + 應收帳款週轉天數 − 應付帳款週轉天數（各以期初期末平均餘額、365 天計）",
+               lambda c: (_days("inventory", "cost_of_revenue", "營業成本")(c)
+                          + _days("accounts_receivable", "revenue", "營業收入")(c)
+                          - _days("accounts_payable", "cost_of_revenue", "營業成本")(c)),
+               higher_is_better=False, frequencies=("annual",),
+               missing_rule="僅提供年度資料；存貨、應收帳款、應付帳款任一項缺期初或期末資料即為缺失值（不以 0 代替）"))
 _reg(MetricDef("book_value_per_share", "每股淨值", "twd", "評價",
                "股東權益 ÷ 流通在外股數",
                lambda c: c.raw("equity") / _pos(c.raw("shares_outstanding"), "股數")))
@@ -258,7 +301,7 @@ _reg(MetricDef("dividend_yield", "現金殖利率", "percent", "評價",
 CATEGORY_ORDER = ["獲利能力", "成長性", "財務結構", "償債能力", "現金流量", "盈餘品質", "經營效率", "評價",
                   "損益表", "資產負債表", "現金流量表", "市場資料"]
 
-UNIT_LABEL = {"percent": "%", "times": "倍", "twd_k": "千元", "twd": "元", "shares_k": "千股"}
+UNIT_LABEL = {"percent": "%", "times": "倍", "twd_k": "千元", "twd": "元", "shares_k": "千股", "days": "天"}
 
 
 def get_metric(key: str) -> MetricDef | None:

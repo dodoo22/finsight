@@ -30,6 +30,7 @@ def strategy_public(s: Strategy, with_definition: bool = True) -> dict:
         "created_at": s.created_at.isoformat() if s.created_at else None,
         "updated_at": s.updated_at.isoformat() if s.updated_at else None,
         "condition_count": _count(d.get("root", {})),
+        "research": s.research,
     }
     if with_definition:
         out["definition"] = d
@@ -73,6 +74,33 @@ def update(session: Session, s: Strategy, name: str, description: str, definitio
 def duplicate(session: Session, s: Strategy) -> Strategy:
     return create(session, f"{s.name}（複本）", s.description, s.definition, s.category,
                   change_note=f"複製自「{s.name}」第 {s.version} 版")
+
+
+def derive(session: Session, s: Strategy, name: str, research_industries: list[str], hypothesis: str, reason: str,
+           exploratory: bool) -> Strategy:
+    """A copy of the current version of `s` that remembers where it came from. The definition is copied unchanged:
+    any threshold or condition change is made by the researcher afterwards, never generated here."""
+    new = create(session, name, s.description, s.definition, "custom",
+                 change_note=f"改良自「{s.name}」第 {s.version} 版（定義相同，尚未修改）")
+    new.research = {"parent_id": s.id, "parent_name": s.name, "parent_version": s.version,
+                    "research_industries": research_industries, "hypothesis": hypothesis, "reason": reason,
+                    "exploratory": exploratory, "created_from": "industry_study" if exploratory else "manual"}
+    session.commit()
+    return new
+
+
+def set_research_note(session: Session, s: Strategy, hypothesis: str | None, reason: str | None,
+                      research_industries: list[str] | None) -> Strategy:
+    r = dict(s.research or {})
+    if hypothesis is not None:
+        r["hypothesis"] = hypothesis
+    if reason is not None:
+        r["reason"] = reason
+    if research_industries is not None:
+        r["research_industries"] = research_industries
+    s.research = r
+    session.commit()
+    return s
 
 
 def versions(session: Session, strategy_id: int) -> list[dict]:

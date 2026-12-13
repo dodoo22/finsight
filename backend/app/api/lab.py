@@ -16,13 +16,14 @@ from app import db
 from app.api.deps import dataset_dep, parse_definition, session_dep
 from app.data import finmind
 from app.indicators.dataset import Dataset
-from app.lab import backtest, compare, conditions, export, jobs, market, metric_rank, pit, piotroski, quality, weights
+from app.lab import (backtest, compare, conditions, export, industry, jobs, market, metric_config, metric_rank, panel, pit,
+                     piotroski, quality, research_industry, weights)
 from app.lab.selection import PIOTROSKI_ID, SelectionRule
 from app.models import Experiment, Strategy
 
 router = APIRouter(prefix="/api/lab", tags=["lab"])
 
-KINDS = ("backtest", "compare", "conditions", "weights", "missing")
+KINDS = ("backtest", "compare", "conditions", "weights", "missing", "industry")
 PIOTROSKI_NAME = "Piotroski F-Score（學術基準）"
 
 
@@ -59,11 +60,12 @@ class StrategyRef(BaseModel):
 
 
 class Sel(BaseModel):
-    mode: str = Field("full", pattern="^(full|pass|score|top_n)$")
+    mode: str = Field("full", pattern="^(full|pass|score|top_n|top_pct)$")
     threshold: float | None = Field(None, ge=0, le=100)
     top_n: int | None = Field(None, ge=1, le=500)
     piotroski_min: int = Field(8, ge=0, le=9)
     require_complete: bool = False
+    top_pct: float | None = Field(None, gt=0, le=100)
 
 
 class Period(BaseModel):
@@ -120,6 +122,48 @@ class MissingReq(BaseModel):
     config: dict = Field(default_factory=dict)
 
 
+class IndustryMethods(BaseModel):
+    full_sample: bool = True
+    quintiles: bool = True
+    portfolio: bool = True
+
+
+def _default_industry_selection() -> Sel:
+    return Sel(mode="top_pct", top_pct=20)
+
+
+class IndustryReq(BaseModel):
+    industries: list[str] = Field(default_factory=lambda: list(research_industry.ORDER), min_length=1, max_length=3)
+    periods: list[Period] = Field(min_length=1, max_length=6)
+    strategies: list[StrategyRef] = Field(default_factory=list, max_length=8)  # rule strategies and the Piotroski baseline
+    common_metrics: list[str] = Field(default_factory=lambda: list(metric_config.COMMON_METRICS), max_length=12)
+    industry_metrics: dict[str, list[str]] | None = None  # None = the default candidates of each industry
+    methods: IndustryMethods = Field(default_factory=IndustryMethods)
+    selection: Sel = Field(default_factory=_default_industry_selection)
+    common_sample: bool = True
+    capital: float = Field(1_000_000, gt=0, le=1e11)
+    include_fees: bool = True
+    include_dividends: bool = True
+    rf_pct: float = Field(1.5, ge=-5, le=20)
+    conditions_strategy: int | None = None
+    min_selected: int = Field(5, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def check(self):
+        bad = [i for i in self.industries if i not in research_industry.INDUSTRIES]
+        if bad:
+            raise ValueError(f"不支援的研究產業：{bad}")
+        if self.selection.mode not in ("top_n", "top_pct"):
+            raise ValueError("產業研究的選股方式需為前 N 名（top_n）或前 X%（top_pct）")
+        if self.selection.mode == "top_n" and not self.selection.top_n:
+            raise ValueError("前 N 名需設定 N")
+        if self.selection.mode == "top_pct" and not self.selection.top_pct:
+            raise ValueError("前 X% 需設定 X")
+        if self.industry_metrics is not None and any(k not in research_industry.INDUSTRIES for k in self.industry_metrics):
+            raise ValueError("industry_metrics 只能包含研究產業")
+        return self
+
+
 class RunBody(BaseModel):
     kind: str
     name: str = Field("", max_length=120)
@@ -127,7 +171,7 @@ class RunBody(BaseModel):
 
 
 MODELS = {"backtest": BacktestReq, "compare": CompareReq, "conditions": ConditionsReq, "weights": WeightsReq,
-          "missing": MissingReq}
+          "missing": MissingReq, "industry": IndustryReq}
 
 
 # ------------------------------------------------------------------ helpers
@@ -156,7 +200,7 @@ def _resolve(ref: StrategyRef, ds: Dataset, session: Session, allow_baseline: bo
 
 def _sel(c: Common) -> SelectionRule:
     return SelectionRule(c.selection.mode, c.selection.threshold, c.selection.top_n, c.selection.piotroski_min,
-                         c.selection.require_complete)
+                         c.selection.require_complete, c.selection.top_pct)
 
 
 def _bt_params(c: Common, start: date, end: date, population: str = "hard_pass") -> backtest.BacktestParams:
@@ -252,6 +296,8 @@ def _execute(kind: str, name: str, req, ds: Dataset, session: Session):
             return summary, r, _meta(ds, [st], ["只重新計算評分，條件判定結果不變（只改權重與給分方式）。", r["disclaimer"]],
                                      [pit.DEADLINE_NOTE] if req.as_of else []), seed
         return fn
+    if kind == "industry":
+        return _industry_job(req, ds, session)
     if kind == "missing":
         st = _resolve(req.strategy, ds, session, allow_baseline=False)
 
@@ -262,6 +308,82 @@ def _execute(kind: str, name: str, req, ds: Dataset, session: Session):
             return summary, r, _meta(ds, [st], list(quality.METHODS.values()) + [r["artificial"]["note"]], []), r["artificial"]["seed"]
         return fn
     raise HTTPException(422, "未知的實驗類型")
+
+
+def _metric_ok(m: str) -> bool:
+    return m in metric_config.defaults() or any(x["key"] == m for x in metric_rank.metric_choices())
+
+
+def _industry_job(req: IndustryReq, ds: Dataset, session: Session):
+    for p_ in req.periods:
+        if p_.end <= p_.start:
+            raise HTTPException(422, f"觀察期間 {p_.start} → {p_.end}：結束日必須晚於選股日")
+    sts = []
+    for ref in req.strategies:
+        if ref.baseline is not None and metric_rank.is_key(ref.baseline):
+            raise HTTPException(422, "產業研究的單一指標請放在 common_metrics／industry_metrics（方向取自指標研究設定）")
+        sts.append(_resolve(ref, ds, session))
+    snap = metric_config.snapshot(session)
+    eff = metric_config.effective(overrides=snap["overrides"])
+    items: dict[str, industry.Item] = {}
+    for s_ in sts:
+        if s_["key"] == PIOTROSKI_ID:
+            items[s_["key"]] = industry.Item(s_["key"], s_["name"], "piotroski")
+        else:
+            items[s_["key"]] = industry.Item(s_["key"], s_["name"], "rules", s_["definition"], strategy_id=s_.get("id"),
+                                             version=s_.get("version"))
+    ind_metrics = {i: list(metric_config.INDUSTRY_METRICS[i]) for i in req.industries} if req.industry_metrics is None \
+        else {i: list(req.industry_metrics.get(i, [])) for i in req.industries}
+    all_metrics = list(dict.fromkeys(req.common_metrics + [m for v in ind_metrics.values() for m in v]))
+    for m in all_metrics:
+        if not _metric_ok(m):
+            raise HTTPException(422, f"不支援的指標：{m}")
+        e_ = eff.get(m)
+        if e_ is None:  # a registered indicator outside the research library: registry-based direction
+            from app.indicators.registry import METRICS
+            items[f"metric:{m}"] = industry.Item(f"metric:{m}", METRICS[m].name, "metric", metric=m,
+                                                 direction=metric_rank.default_direction(m))
+        else:
+            items[f"metric:{m}"] = industry.Item(f"metric:{m}", e_["name"], "metric", metric=m, direction=e_["direction"],
+                                                 range=e_.get("range"), data_status=e_["data_status"],
+                                                 unsupported_reason=e_.get("unsupported_reason"))
+    per = {i: list(dict.fromkeys([s_["key"] for s_ in sts] + [f"metric:{m}" for m in req.common_metrics + ind_metrics[i]]))
+           for i in req.industries}
+    if not any(per.values()):
+        raise HTTPException(422, "請至少選擇一個策略或指標")
+    codes = research_industry.mapping(session)
+    cond_key = None
+    if req.conditions_strategy is not None:
+        cond_key = f"s{req.conditions_strategy}"
+        if cond_key not in items or items[cond_key].kind != "rules":
+            raise HTTPException(422, "條件分析的策略必須是本次研究選擇的規則策略")
+    sel = _sel(req)
+    params = industry.StudyParams(industries=list(req.industries), codes=codes,
+                                  periods=[(p_.start, p_.end) for p_ in req.periods], items=items, per_industry=per,
+                                  selection=sel, common_sample=req.common_sample, capital=req.capital,
+                                  include_fees=req.include_fees, include_dividends=req.include_dividends, rf_pct=req.rf_pct,
+                                  methods=req.methods.model_dump(), conditions_item=cond_key, min_selected=req.min_selected)
+    cls = research_industry.report(session)
+    cls_meta = {k: v for k, v in cls.items() if k != "companies"}
+    cls_meta["codes"] = {i: codes.get(i, []) for i in req.industries}
+    methods = BT_METHODS + [
+        "產業研究：每個研究產業分別計算樣本、排名、百分位、五分位與覆蓋率；不同產業不混合排名。",
+        "全樣本有效性：各策略／指標原始值與次年 ROE、次年 ROA、後續報酬的 Spearman ρ；分別以各自有效樣本與共同有效樣本（每個評估目標分開）計算。",
+        "五分位：依原始值由低至高分組（Q1 最低），同值不拆開。", f"選股：{sel.describe()}。",
+        "產業基準：同產業研究母體等權重買入持有（自建研究基準，非官方產業指數）；大盤為補充比較。"]
+    lim = industry.LIMITATIONS + (piotroski.LIMITATIONS if any(s_["key"] == PIOTROSKI_ID for s_ in sts) else [])
+
+    def fn(progress, check):
+        r = industry.run(ds, params, progress, check)
+        summary = {"industries": [i["name"] for i in r["industries"]], "periods": len(r["periods"]),
+                   "items": len(r["items"]), "tests": r["tests"]}
+        meta = _meta(ds, sts, methods, lim, {
+            "metric_settings": snap, "classification": cls_meta, "candidates": per,
+            "selection_rule": sel.describe(), "periods": [{"start": a.isoformat(), "end": b.isoformat()}
+                                                          for a, b in params.periods],
+            "rules": r["rules"], "items": r["items"]})
+        return summary, r, meta, None
+    return fn
 
 
 @router.post("/experiments", status_code=202)
@@ -319,8 +441,11 @@ def get_experiment(eid: int, session: Session = Depends(session_dep)):
     e = session.get(Experiment, eid)
     if e is None:
         raise HTTPException(404, "找不到實驗")
+    result = e.result
+    if e.kind == "industry":  # the long company panel is only served through the CSV export
+        result = {k: v for k, v in e.result.items() if k != "panel"}
     return {"id": e.id, "kind": e.kind, "name": e.name, "created_at": e.created_at.isoformat(), "duration_s": e.duration_s,
-            "seed": e.seed, "params": e.params, "meta": e.meta, "summary": e.summary, "result": e.result,
+            "seed": e.seed, "params": e.params, "meta": e.meta, "summary": e.summary, "result": result,
             "tables": list(export.tables(e).keys())}
 
 
@@ -333,7 +458,8 @@ def delete_experiment(eid: int, session: Session = Depends(session_dep)):
 
 
 @router.get("/experiments/{eid}/export")
-def export_experiment(eid: int, format: str = "json", table: str | None = None, session: Session = Depends(session_dep)):
+def export_experiment(eid: int, format: str = "json", table: str | None = None, session: Session = Depends(session_dep),
+                      ds: Dataset = Depends(dataset_dep)):
     e = session.get(Experiment, eid)
     if e is None:
         raise HTTPException(404, "找不到實驗")
@@ -351,7 +477,104 @@ def export_experiment(eid: int, format: str = "json", table: str | None = None, 
             raise HTTPException(404, f"沒有這個表格；可用：{', '.join(ts)}")
         return Response(export.to_csv(e, t), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{base}-{t}.csv"'})
-    raise HTTPException(422, "format 需為 json、md 或 csv")
+    if format in ("panel", "panel_columns") and e.kind == "industry":
+        return _industry_panel(e, format, base)
+    if format in ("panel", "panel_columns"):
+        if e.kind not in ("backtest", "compare"):
+            raise HTTPException(422, "逐家企業資料只提供歷史策略驗證與多策略比較")
+        cols, rows, doc, notes = _panel(e, ds)
+        if format == "panel":
+            return Response(panel.to_csv(cols, rows), media_type="text/csv; charset=utf-8",
+                            headers={"Content-Disposition": f'attachment; filename="{base}-companies.csv"'})
+        return Response(panel.dictionary_csv(doc, notes), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{base}-companies-columns.csv"'})
+    raise HTTPException(422, "format 需為 json、md、csv、panel 或 panel_columns")
+
+
+def _industry_panel(e: Experiment, format: str, base: str) -> Response:
+    """Long-format panel stored with the experiment (computed when it ran, so it never changes afterwards)."""
+    pnl = (e.result or {}).get("panel") or {"columns": [], "rows": []}
+    if format == "panel":
+        cols = ["experiment_id"] + pnl["columns"]
+        rows = [dict(zip(cols, [e.id] + list(r))) for r in pnl["rows"]]
+        return Response(panel.to_csv(cols, rows), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{base}-companies-long.csv"'})
+    doc = [{"column": "experiment_id", "description": "實驗紀錄編號", "timing": "識別", "unit": ""}] + [
+        {"column": c, "description": d, "timing": t, "unit": "%" if c in ("roe_next", "roa_next", "return_pct") else ""}
+        for c, d, t in industry.PANEL_COLUMNS]
+    notes = ["長格式（long format）：每列＝一個選股期間 × 一個研究產業 × 一家企業 × 一個策略或指標；"
+             "pandas 可用 pivot_table(index=[period_start, code], columns=item_key, values=value) 轉成寬格式。",
+             "空白儲存格＝缺值或不適用（未填補、未補 0）；原因寫在 exclusion_reason／return_missing_reason。",
+             "timing：選股日可得＝只用選股日已到法定公告期限的財報；後續觀察＝選股日之後才知道的結果；研究設定＝依實驗設定產生的標記。",
+             "value 單位依指標而定：比率為百分比數值（15 = 15%）、倍數、天數；規則策略為評分 0–100；Piotroski 為 F-Score 0–9。",
+             "本表於實驗執行時產生並與實驗一起保存；之後修改預設設定、策略或資料都不會改變它。",
+             "UTF-8（無 BOM）、逗號分隔、布林值為 True／False；Google Colab：pd.read_csv(path)。"]
+    return Response(panel.dictionary_csv(doc, notes), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{base}-companies-long-columns.csv"'})
+
+
+_PANEL_CACHE: dict[tuple, tuple] = {}
+
+
+def _panel(e: Experiment, ds: Dataset):
+    """Rebuild the company-level panel from the experiment's stored settings and stored strategy definitions."""
+    _require_real(ds)
+    ck = (e.id, id(ds))
+    if ck in _PANEL_CACHE:
+        return _PANEL_CACHE[ck]
+    try:
+        req = MODELS[e.kind].model_validate(e.params)
+    except Exception as err:
+        raise HTTPException(422, f"實驗參數無法重建：{err}")
+    strategies = []
+    for s in (e.meta or {}).get("strategies", []):
+        k = s["key"]
+        if k == PIOTROSKI_ID or metric_rank.is_key(k):
+            d = k
+        else:
+            d, _ = parse_definition(s["definition"], ds)  # the definition stored with the experiment, not today's
+        strategies.append({"key": k, "id": s.get("id"), "name": s["name"], "definition": d})
+    if e.kind == "backtest":
+        periods = [(p.start, p.end) for p in req.periods]
+        base = _bt_params(req, periods[0][0], periods[0][1], req.population)
+        common_only = False
+    else:
+        periods = [(req.period.start, req.period.end)]
+        base = _bt_params(req, req.period.start, req.period.end)
+        common_only = req.common_sample
+    cols, rows, doc = panel.build(ds, strategies, periods, base, common_only, e.id)
+    notes = ["每列＝一家企業 × 一個選股期間；匯出整個評估母體（含未通過篩選、資料缺失與未入選的企業）。",
+             "空白儲存格＝缺值（無法取得或無法計算），未做任何填補；原因寫在同列的 *_reason(s) 欄位。",
+             "timing：選股日可得＝只用選股日已到法定公告期限的財報；後續觀察＝選股日之後才知道的結果；研究設定＝依實驗設定產生的入選與母體標記。",
+             "金額單位千元；比率為百分比數值（15 = 15%）；布林值為 True／False。",
+             "依實驗紀錄中儲存的設定與策略定義重新計算，資料來源為 FinMind 資料庫目前的內容。"]
+    stored = e.result or {}
+    mism = []
+    if e.kind == "backtest":
+        for per in stored.get("periods", []):
+            if not per.get("ok"):
+                continue
+            want = {x["code"] for x in per["selected"]}
+            pf = panel.prefix(strategies[0])
+            got = {r["code"] for r in rows if r["period_start"] == per["period"]["start"] and r.get(f"{pf}_selected")}
+            if want != got:
+                mism.append(per["period"]["start"])
+    else:
+        for st in stored.get("strategies", []):
+            if st.get("error"):
+                continue
+            s = next((x for x in strategies if x["key"] == st["key"]), None)
+            if s is None:
+                continue
+            got = {r["code"] for r in rows if r.get(f"{panel.prefix(s)}_selected")}
+            if set(st.get("codes", [])) != got:
+                mism.append(st["name"])
+    notes.append("核對：重新計算的入選名單與實驗紀錄一致。" if not mism else
+                 f"注意：以下的入選名單與實驗紀錄不同（資料庫或程式在實驗後已更新）：{'、'.join(mism)}。表中數字為目前重新計算的結果。")
+    out = (cols, rows, doc, notes)
+    _PANEL_CACHE.clear()
+    _PANEL_CACHE[ck] = out
+    return out
 
 
 # ------------------------------------------------------------------ synchronous helpers
@@ -365,11 +588,70 @@ def lab_meta(ds: Dataset = Depends(dataset_dep), session: Session = Depends(sess
             "strategies": [{"id": s.id, "name": s.name, "version": s.version, "description": s.description} for s in strategies],
             "baselines": [{"key": PIOTROSKI_ID, "name": PIOTROSKI_NAME, "kind": "piotroski", "signals": piotroski.SIGNALS,
                            "limitations": piotroski.LIMITATIONS}] + metric_rank.baselines(),
-            "rank_metrics": metric_rank.metric_choices(),
+            "rank_metrics": metric_rank.metric_choices(metric_config.effective(session)),
             "industries": ds.industries, "markets": ["上市", "上櫃"],
             "annual_periods": ann, "price_range": [ref[0][0], ref[-1][0]] if ref else None,
             "earliest_selection_date": pit.available_on(int(ann[0]), 0).isoformat() if ann else None,
             "announce_rule": pit.DEADLINE_NOTE, "benchmark": {"label": market.BENCHMARK_LABEL, "cached": bench_cached}}
+
+
+def _a_e_strategy_ids(session: Session) -> list[int]:
+    rows = session.scalars(select(Strategy).where(Strategy.name.like("A–E 現金流財務評分%")).order_by(Strategy.id.desc())).all()
+    return [rows[0].id] if rows else []
+
+
+@router.get("/industry/meta")
+def industry_meta(ds: Dataset = Depends(dataset_dep), session: Session = Depends(session_dep)):
+    """Research industries, the indicator library with data availability, and the study defaults."""
+    cls = research_industry.report(session)
+    codes = research_industry.mapping(session)
+    eff = metric_config.effective(session)
+    i = ds.latest_index("annual")
+    lib = []
+    for k, v in eff.items():
+        cov = {}
+        for ind, cs in codes.items():
+            cs = [c for c in cs if c in ds.companies]
+            n = sum(ds.point(c, k, "annual", i).value is not None for c in cs) if v["data_status"] == "supported" else 0
+            cov[ind] = {"n": len(cs), "valid": n, "coverage": round(n / len(cs), 4) if cs else None}
+        lib.append({**v, "references": [{"id": r, **metric_config.SOURCES[r]} for r in v["references"]],
+                    "availability": cov, "availability_period": ds.label_at("annual", i)})
+    return {"classification": {k: v for k, v in cls.items() if k != "companies"},
+            "metric_library": lib, "config_version": metric_config.CONFIG_VERSION,
+            "preferences": metric_config.preference_state(session), "directions": metric_config.DIRECTIONS,
+            "defaults": {"industries": research_industry.ORDER, "common_metrics": metric_config.COMMON_METRICS,
+                         "industry_metrics": metric_config.INDUSTRY_METRICS,
+                         "common_strategy_ids": _a_e_strategy_ids(session), "include_piotroski": True,
+                         "periods": [{"start": "2023-07-01", "end": "2024-06-30"}, {"start": "2024-07-01", "end": "2025-06-30"},
+                                     {"start": "2025-07-01", "end": "2026-06-30"}],
+                         "selection": {"mode": "top_pct", "top_pct": 20, "top_n": 10}},
+            "limitations": industry.LIMITATIONS}
+
+
+@router.get("/industry/classification")
+def industry_classification(session: Session = Depends(session_dep)):
+    return research_industry.report(session)
+
+
+class PreferenceReq(BaseModel):
+    metric: str
+    direction: str | None = None  # None = restore the default
+    range: list[float] | None = None
+    note: str = Field("", max_length=300)
+
+
+@router.get("/metric-preferences")
+def metric_preferences(session: Session = Depends(session_dep)):
+    return {**metric_config.preference_state(session), "history": metric_config.history(session)}
+
+
+@router.post("/metric-preferences")
+def save_metric_preference(body: PreferenceReq, session: Session = Depends(session_dep)):
+    """Every change is saved as a new preference version; finished experiments keep their own snapshot."""
+    try:
+        return metric_config.save_preference(session, body.metric, body.direction, body.range, body.note)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
 
 
 @router.get("/quality")

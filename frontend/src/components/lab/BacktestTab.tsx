@@ -6,8 +6,9 @@ import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Select, Stat, Tabs } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { isMetricKey, num, pct, pval, useLabJob, type Experiment, type LabMeta, type Stat as St, type StrategyRef } from "@/lib/lab";
+import { incompleteMetricKey, isMetricKey, num, pct, pval, useLabJob, type Experiment, type LabMeta, type Stat as St, type StrategyRef } from "@/lib/lab";
 import { fmtMetric, MetricRankNote, type MetricRankInfo } from "./MetricRank";
+import { TieNote, type CutoffTies } from "./CompareTab";
 import { Bars, Lines, ScoreScatter, SimpleBars, useSeriesLegend } from "./charts";
 import {
   ChartFrame, CompanyLink, CompletenessNote, DataTable, DEFAULT_SELECTION, pickPortfolio, Definitions, JobBar, MethodNotes, PortfolioFields,
@@ -36,7 +37,7 @@ interface PeriodResult {
   pit: { as_of: string; latest_annual: string; latest_quarter: string | null; latest_annual_available_on: string; announce_rule: string };
   universe_size: number; selected_count: number; selection_rule: string; classification_counts: Record<string, number>;
   selected: SelRow[]; portfolio: Portfolio; benchmark: Bench; completeness?: Completeness;
-  metric_rank?: MetricRankInfo;
+  metric_rank?: MetricRankInfo; cutoff_ties?: CutoffTies | null;
   followup: { base_year: string; years: string[]; summary: Record<string, Record<string, St>>; note: string | null };
   industry_distribution: { industry: string; count: number }[];
   population?: {
@@ -165,7 +166,7 @@ export function BacktestTab({ meta, initial, onOpen }: { meta: LabMeta; initial?
 
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="實驗名稱（可留白）" className="w-64" />
-          <Button variant="primary" onClick={run} loading={job.running} disabled={!!bad || job.running}>執行驗證</Button>
+          <Button variant="primary" onClick={run} loading={job.running} disabled={!!bad || job.running || incompleteMetricKey(strategy.baseline)}>執行驗證</Button>
           {bad && <span className="text-xs text-bad-ink">期間設定有誤：結束日必須晚於選股日</span>}
           {tooEarly && <span className="text-xs text-warn-ink">{tooEarly.start} 早於最早可選股日，該期會回報「尚無可取得的年報」</span>}
         </div>
@@ -263,6 +264,11 @@ function PeriodDetail({ p, source }: { p: PeriodResult; source: string }) {
       </div>
       <CompletenessNote c={p.completeness} asOf={p.pit.as_of} />
       {mr && <MetricRankNote m={mr} asOf={p.pit.as_of} />}
+      {p.cutoff_ties && p.cutoff_ties.tied > 1 && (
+        <div className="rounded-lg bg-well px-4 py-2.5 text-[13px] text-ink-2">
+          第 {p.selected_count} 名的值 <TieNote t={p.cutoff_ties} />；同分排序規則：{p.cutoff_ties.rule}。{p.cutoff_ties.note}
+        </div>
+      )}
       <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="入選／實際投入" value={`${p.selected_count} / ${pf.invested_count}`} sub={pf.excluded_count ? `${pf.excluded_count} 家無股價未投入` : "全部投入"} />
         <Stat label="總報酬" value={pct(pf.total_return_pct)} sub={`${pf.days} 天`} />

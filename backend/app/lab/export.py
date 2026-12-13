@@ -12,7 +12,8 @@ import io
 import json
 
 KIND_LABEL = {"backtest": "歷史策略驗證", "compare": "多策略比較", "conditions": "條件影響分析",
-              "weights": "權重敏感度分析", "missing": "缺失資料處理比較"}
+              "weights": "權重敏感度分析", "missing": "缺失資料處理比較", "industry": "產業研究"}
+TARGET_LABEL = {"roe_next": "次年ROE", "roa_next": "次年ROA", "return_pct": "後續報酬"}
 
 
 def _fmt(v, digits=2, suffix=""):
@@ -81,6 +82,8 @@ def tables(e) -> dict[str, tuple[list[str], list[list]]]:
         t["one_at_a_time"] = (["條件", "倍數", "前 N 名重疊率", "Spearman", "Kendall", "最大名次變動"],
                               [[x["label"], x["factor"], x["top_overlap"], x["spearman"], x["kendall"], x["max_rank_shift"]]
                                for x in r["one_at_a_time"]])
+    elif e.kind == "industry":
+        t.update(industry_tables(r))
     elif e.kind == "missing":
         keys = ["zero", "available", "coverage", "interval_low", "interval_high"]
         t["companies"] = (["代號", "名稱", "缺失條件數"] + [f"分數_{k}" for k in keys] + [f"排名_{k}" for k in keys],
@@ -92,13 +95,92 @@ def tables(e) -> dict[str, tuple[list[str], list[list]]]:
     return t
 
 
+def _item_name(r: dict, k: str) -> str:
+    return (r.get("items") or {}).get(k, {}).get("name", k)
+
+
+def industry_tables(r: dict) -> dict[str, tuple[list[str], list[list]]]:
+    """Long, analysis-ready tables (one row per observation; column names in English for pandas / Colab)."""
+    t: dict[str, tuple[list[str], list[list]]] = {}
+    m_rows = []
+    for c in r["matrix"]["cells"].values():
+        m_rows.append([c["industry"], c["item"], _item_name(r, c["item"]), c["status"], c["portfolio"], c["directed"],
+                       c["rho_roe_next"], c["rho_roe_next_n_periods"], c["rho_roa_next"], c["rho_roa_next_n_periods"],
+                       c["rho_return"], c["rho_return_n_periods"], c["excess_vs_industry_pct"],
+                       c["excess_vs_industry_pct_n_periods"], c["coverage"]])
+    t["matrix"] = (["industry", "item_key", "item_name", "data_status", "portfolio_status", "direction_adjusted",
+                    "rho_roe_next_mean", "rho_roe_next_periods", "rho_roa_next_mean", "rho_roa_next_periods",
+                    "rho_return_mean", "rho_return_periods", "excess_vs_industry_pct_mean", "excess_periods",
+                    "coverage_mean"], m_rows)
+    eff, q_rows, pf_rows, cond_rows, cov_rows = [], [], [], [], []
+    for per in r["periods"]:
+        for ind, x in per["industries"].items():
+            for k, o in x["items"].items():
+                cov_rows.append([per["start"], ind, k, _item_name(r, k), o["n_industry"], o["n_valid"], o["coverage"],
+                                 o["status"], "；".join(f"{m['reason']}（{m['count']}）" for m in o.get("missing_reasons", [])),
+                                 o.get("extreme")])
+                for scope in ("own", "common"):
+                    for tg, st in (o.get(scope) or {}).items():
+                        if not st:
+                            continue
+                        eff.append([per["start"], per["end"], per["base_fy"], per["next_fy"], ind, k, _item_name(r, k),
+                                    scope, tg, st.get("n"), st.get("rho"), st.get("rho_directed"), st.get("p_value"),
+                                    st.get("q_value"), st.get("status")])
+                for g in (o.get("quintiles") or {}).get("groups", []):
+                    q_rows.append([per["start"], ind, k, _item_name(r, k), g["group"], g["n"], g["share"],
+                                   *(g["value_range"] or [None, None]),
+                                   g["roe_next"]["n"], g["roe_next"]["mean"], g["roe_next"]["median"],
+                                   g["roa_next"]["n"], g["roa_next"]["mean"], g["roa_next"]["median"],
+                                   g["return_pct"]["n"], g["return_pct"]["mean"], g["return_pct"]["median"],
+                                   (o.get("quintiles") or {}).get("actual")])
+                pf = o.get("portfolio") or {}
+                if pf:
+                    pf_rows.append([per["start"], per["end"], ind, k, _item_name(r, k), pf.get("status"), pf.get("rule"),
+                                    pf.get("pool"), pf.get("target"), pf.get("selected"), pf.get("selected_share"),
+                                    pf.get("shortfall"), pf.get("total_return_pct"), pf.get("annualized_pct"),
+                                    pf.get("volatility_pct"), pf.get("sharpe"), pf.get("max_drawdown_pct"),
+                                    pf.get("excess_vs_industry_pct"), pf.get("excess_vs_market_pct"),
+                                    " ".join(pf.get("codes") or []), pf.get("reason")])
+            b = x.get("benchmark") or {}
+            if b:
+                pf_rows.append([per["start"], per["end"], ind, "industry_benchmark", b.get("label"), "ok", "等權重買入持有",
+                                x["n"], None, b.get("invested_count"), None, None, b.get("total_return_pct"),
+                                b.get("annualized_pct"), b.get("volatility_pct"), b.get("sharpe"), b.get("max_drawdown_pct"),
+                                0.0, None, "", None])
+            for c in ((x.get("conditions") or {}).get("conditions") or []):
+                cond_rows.append([per["start"], ind, x["conditions"]["item"], c["id"], c["label"], c["type"], c["n"],
+                                  c["pass_rate"], c["fail_rate"], c["missing_rate"],
+                                  *[v for tg in TARGET_LABEL for v in (c[tg]["pass_median"], c[tg]["fail_median"],
+                                                                        c[tg]["test"].get("p_value"))],
+                                  *[v for tg in TARGET_LABEL for v in ((c.get("without") or {}).get(tg, {}).get("rho"),
+                                                                        (c.get("without") or {}).get(tg, {}).get("rho_full"))]])
+    t["effectiveness"] = (["period_start", "period_end", "base_fiscal_year", "next_fiscal_year", "industry", "item_key",
+                           "item_name", "sample", "target", "n", "rho", "rho_direction_adjusted", "p_value",
+                           "q_value_bh", "status"], eff)
+    t["quintiles"] = (["period_start", "industry", "item_key", "item_name", "group", "n", "share", "value_min",
+                       "value_max", "roe_next_n", "roe_next_mean", "roe_next_median", "roa_next_n", "roa_next_mean",
+                       "roa_next_median", "return_n", "return_mean", "return_median", "groups_actual"], q_rows)
+    t["portfolio"] = (["period_start", "period_end", "industry", "item_key", "item_name", "status", "rule", "pool",
+                       "target_count", "selected", "selected_share", "shortfall", "total_return_pct", "annualized_pct",
+                       "volatility_pct", "sharpe", "max_drawdown_pct", "excess_vs_industry_pct",
+                       "excess_vs_market_pct", "codes", "not_selected_reason"], pf_rows)
+    t["conditions"] = (["period_start", "industry", "strategy", "condition_id", "label", "type", "n", "pass_rate",
+                        "fail_rate", "missing_rate",
+                        *[f"{tg}_{x}" for tg in TARGET_LABEL for x in ("pass_median", "fail_median", "mannwhitney_p")],
+                        *[f"{tg}_{x}" for tg in TARGET_LABEL for x in ("rho_without", "rho_full")]], cond_rows)
+    t["coverage"] = (["period_start", "industry", "item_key", "item_name", "n_industry", "n_valid", "coverage",
+                      "status", "missing_reasons", "revenue_growth_abs_over_100pct"], cov_rows)
+    return t
+
+
 def to_csv(e, table: str) -> str:
     ts = tables(e)
     if table not in ts:
         raise KeyError(table)
     head, rows = ts[table]
     buf = io.StringIO()
-    buf.write("﻿")  # Excel opens UTF-8 Chinese correctly with a BOM
+    if e.kind != "industry":  # industry tables are meant for pandas / Colab: plain UTF-8, no BOM
+        buf.write("﻿")  # Excel opens UTF-8 Chinese correctly with a BOM
     w = csv.writer(buf)
     w.writerow(head)
     w.writerows([["" if v is None else v for v in row] for row in rows])
@@ -112,6 +194,50 @@ def to_json(e) -> str:
 
 
 # ------------------------------------------------------------------ Markdown
+def _industry_md(r: dict) -> list[str]:
+    L = ["### 研究總覽", ""]
+    for i in r["industries"]:
+        L.append(f"- {i['name']}：研究母體 {i['n']} 家（{i['definition']}）")
+    L.append(f"- 研究期間：{'、'.join(p['start'] + '→' + p['end'] for p in r['periods'])}")
+    L.append(f"- 檢定數：{r['tests']}（p-value 為探索性，另附 Benjamini–Hochberg q 值）")
+    L += ["", "### 產業 × 策略矩陣（各期間平均）", "", r["matrix"]["note"], "",
+          "| 產業 | 策略／指標 | ρ 次年ROE | ρ 次年ROA | ρ 後續報酬 | 超額報酬（vs 產業） | 覆蓋率 | 備註 |",
+          "|---|---|---|---|---|---|---|---|"]
+    names = {i["key"]: i["name"] for i in r["industries"]}
+    for c in r["matrix"]["cells"].values():
+        note = {"unsupported": "資料尚未支援", "no_data": "無資料"}.get(c["status"], "")
+        if c["portfolio"] == "no_direction":
+            note = (note + "；" if note else "") + "未設定方向，不參與選股"
+        L.append(f"| {names[c['industry']]} | {_item_name(r, c['item'])} | {_fmt(c['rho_roe_next'], 3)} | "
+                 f"{_fmt(c['rho_roa_next'], 3)} | {_fmt(c['rho_return'], 3)} | {_fmt(c['excess_vs_industry_pct'], 2, '%')} | "
+                 f"{_fmt(c['coverage'], 3)} | {note} |")
+    for per in r["periods"]:
+        L += ["", f"### {per['start']} → {per['end']}（選股使用 {per['base_fy']} 年報）", "", f"- {per['next_fy_note']}"]
+        mk = per.get("market") or {}
+        L.append(f"- 大盤：{_fmt(mk.get('total_return_pct'), 2, '%')}" if mk.get("available") else
+                 f"- 大盤：無法取得（{mk.get('reason')}）")
+        for ind, x in per["industries"].items():
+            b = x.get("benchmark") or {}
+            L += ["", f"#### {x['name']}（{x['n']} 家；共同有效樣本 {x['common_sample']['base']} 家）", "",
+                  f"- 產業基準（{b.get('label', '—')}）：{_fmt(b.get('total_return_pct'), 2, '%')}", "",
+                  "| 策略／指標 | 有效 | ρ 次年ROE (n, p) | ρ 後續報酬 (n, p) | 入選 | 總報酬 | 超額（vs 產業） |",
+                  "|---|---|---|---|---|---|---|"]
+            for k, o in x["items"].items():
+                own = o.get("own") or {}
+                pf = o.get("portfolio") or {}
+
+                def cell(st):
+                    if not st:
+                        return "—"
+                    v = st.get("rho_directed") if st.get("rho_directed") is not None else st.get("rho")
+                    return f"{_fmt(v, 3)} ({st.get('n')}, {_p(st.get('p_value'))})"
+                L.append(f"| {_item_name(r, k)} | {o['n_valid']}/{o['n_industry']} | {cell(own.get('roe_next'))} | "
+                         f"{cell(own.get('return_pct'))} | {pf.get('selected', '—') if pf.get('status') == 'ok' else pf.get('reason') or '—'} | "
+                         f"{_fmt(pf.get('total_return_pct'), 2, '%')} | {_fmt(pf.get('excess_vs_industry_pct'), 2, '%')} |")
+    L += ["", "### 研究規則", ""] + [f"- {v}" for v in r["rules"].values() if isinstance(v, str)]
+    return L
+
+
 def to_markdown(e) -> str:
     m, r = e.meta, e.result
     L = [f"# {e.name}", "", f"- 實驗類型：{KIND_LABEL.get(e.kind, e.kind)}", f"- 執行時間：{e.created_at.isoformat()}（耗時 {e.duration_s:.1f} 秒）",
@@ -183,6 +309,8 @@ def to_markdown(e) -> str:
         for pr in r["methods"]["pairs"]:
             L.append(f"- {pr['a']} vs {pr['b']}：前 N 名重疊率 {_fmt(pr['top_overlap'], 3)}，Spearman {_fmt(pr['spearman'], 3)}，Kendall {_fmt(pr['kendall'], 3)}")
         L.append(f"- 註：{r['disclaimer']}")
+    elif e.kind == "industry":
+        L += _industry_md(r)
     elif e.kind == "missing":
         for c in r["comparison"]:
             L.append(f"- {c['label']}：與現行方法的 Spearman {_fmt(c['spearman_vs_available'], 3)}，前 N 名重疊率 {_fmt(c['top_overlap'], 3)}")

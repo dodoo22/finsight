@@ -102,7 +102,7 @@ PARSE_SCHEMA = {
 def _metric_catalog() -> str:
     lines = []
     for m in METRICS.values():
-        unit = {"percent": "%（百分點）", "times": "倍", "twd_k": "千元", "twd": "元", "shares_k": "千股"}[m.unit]
+        unit = {"percent": "%（百分點）", "times": "倍", "twd_k": "千元", "twd": "元", "shares_k": "千股", "days": "天"}[m.unit]
         freq = "年/季" if len(m.frequencies) == 2 else "僅年度"
         lines.append(f"- {m.key}: {m.name}，單位 {unit}，{freq}。{m.formula}")
     return "\n".join(lines)

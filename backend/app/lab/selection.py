@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from app.indicators.dataset import Dataset
@@ -17,17 +18,33 @@ SNAPSHOT_METRICS = ["roe", "roa", "gross_margin", "operating_margin", "revenue_g
 
 @dataclass
 class SelectionRule:
-    mode: str = "full"            # full | pass | score | top_n
+    mode: str = "full"            # full | pass | score | top_n | top_pct
     threshold: float | None = None
     top_n: int | None = None
     piotroski_min: int = 8        # baseline: F-Score >= this (all nine signals available)
     require_complete: bool = False  # only companies whose every condition is evaluable (no missing)
+    top_pct: float | None = None  # top_pct mode: the best X % of the eligible pool (see cut_count)
 
     def describe(self) -> str:
         base = {"full": "完全符合所有條件", "pass": "通過全部硬性條件（完全符合＋部分符合）",
                 "score": f"通過硬性條件且評分 ≥ {self.threshold:g}" if self.threshold is not None else "評分門檻",
-                "top_n": f"通過硬性條件且評分排名前 {self.top_n} 名"}.get(self.mode, self.mode)
+                "top_n": f"通過硬性條件且評分排名前 {self.top_n} 名",
+                "top_pct": f"通過硬性條件且評分排名前 {self.top_pct:g}%（{PCT_RULE}）" if self.top_pct else "前 X%",
+                }.get(self.mode, self.mode)
         return base + ("；僅納入所有條件皆可評估的企業" if self.require_complete else "")
+
+
+PCT_RULE = "家數＝⌈X% × 可評估母體家數⌉，母體有企業時至少 1 家"
+
+
+def cut_count(pool_size: int, rule: SelectionRule, default_n: int = 10) -> int:
+    """How many to take from a ranked pool of `pool_size` (top_n / top_pct; never more than the pool)."""
+    if pool_size <= 0:
+        return 0
+    if rule.mode == "top_pct":
+        pct = rule.top_pct if rule.top_pct is not None else 20.0
+        return min(pool_size, max(1, math.ceil(pct / 100 * pool_size - 1e-9)))
+    return min(pool_size, max(1, rule.top_n or default_n))
 
 
 def universe_filter(ds: Dataset, codes: list[str], industries: list[str] | None, markets: list[str] | None) -> list[str]:
@@ -48,9 +65,11 @@ def _snapshot(ds: Dataset, code: str) -> dict:
 
 
 def score_strategy(ds: Dataset, definition: StrategyDefinition, industries=None, markets=None,
-                   engine: RuleEngine | None = None) -> list[dict]:
+                   engine: RuleEngine | None = None, codes=None) -> list[dict]:
+    """codes: optional subset of companies to score (industry benchmarks still use every peer in the dataset)."""
     engine = engine or RuleEngine(ds, definition)
-    codes = universe_filter(ds, engine.universe(), industries, markets)
+    base = engine.universe() if codes is None else [c for c in engine.universe() if c in codes]
+    codes = universe_filter(ds, base, industries, markets)
     rows = []
     for c in codes:
         r = evaluate_company(engine, c)
@@ -107,8 +126,9 @@ def completeness_report(rows: list[dict], rule: SelectionRule, baseline: bool = 
             "companies": companies[:limit]}
 
 
-def score_piotroski(ds: Dataset, industries=None, markets=None, min_f: int = 8) -> list[dict]:
-    codes = universe_filter(ds, sorted(ds.companies), industries, markets)
+def score_piotroski(ds: Dataset, industries=None, markets=None, min_f: int = 8, codes=None) -> list[dict]:
+    base = sorted(ds.companies) if codes is None else sorted(c for c in codes if c in ds.companies)
+    codes = universe_filter(ds, base, industries, markets)
     rows = []
     for c in codes:
         f = piotroski.fscore(ds, c)
@@ -130,8 +150,28 @@ def score_piotroski(ds: Dataset, industries=None, markets=None, min_f: int = 8) 
     return rows
 
 
+def piotroski_order(r: dict):
+    return (-r["f_score"], r["code"])
+
+
+def piotroski_rule_text(rule: SelectionRule) -> str:
+    if rule.mode == "top_n":
+        return (f"Piotroski F-Score 前 {max(1, rule.top_n or 10)} 名（九項訊號皆有資料；F 由高至低，"
+                "同分依股票代號由小到大）")
+    if rule.mode == "top_pct":
+        return (f"Piotroski F-Score 前 {rule.top_pct or 20:g}%（九項訊號皆有資料的母體；{PCT_RULE}；F 由高至低，"
+                "同分依股票代號由小到大）")
+    return f"Piotroski F-Score ≥ {rule.piotroski_min}（門檻模式：九項訊號皆有資料且達門檻者全部納入）"
+
+
 def select(rows: list[dict], rule: SelectionRule, baseline: bool = False) -> list[dict]:
-    if baseline:  # the Piotroski baseline always uses its own rule: F >= piotroski_min with nine signals
+    if baseline:
+        # Piotroski baseline (nine signals available). Two explicit modes:
+        #   top_n      → F-Score high → low, ties by stock code ascending (fixed, never by later outcomes), first N
+        #   otherwise  → threshold: every company with F >= piotroski_min
+        if rule.mode in ("top_n", "top_pct"):
+            ranked = sorted([r for r in rows if r["classification"] != "insufficient"], key=piotroski_order)
+            return ranked[: cut_count(len(ranked), rule)]
         return [r for r in rows if r["classification"] == "full"]
     if rule.require_complete:
         rows = [r for r in rows if is_complete(r)]
@@ -143,7 +183,7 @@ def select(rows: list[dict], rule: SelectionRule, baseline: bool = False) -> lis
     if rule.mode == "score":
         t = rule.threshold if rule.threshold is not None else 0
         return [r for r in hard_pass if r["score"] is not None and r["score"] >= t]
-    if rule.mode == "top_n":
+    if rule.mode in ("top_n", "top_pct"):
         ranked = sorted([r for r in hard_pass if r["score"] is not None], key=lambda r: (-r["score"], r["code"]))
-        return ranked[: max(1, rule.top_n or 10)]
+        return ranked[: cut_count(len(ranked), rule)]
     raise ValueError(f"未知的入選方式：{rule.mode}")

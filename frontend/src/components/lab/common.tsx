@@ -8,7 +8,7 @@ import Link from "next/link";
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, cn, ErrorBox, Field, Input, Select, Th, Td } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { exportUrl, isMetricKey, type Experiment, type ExperimentMeta, type Job, type LabMeta, type StrategyRef } from "@/lib/lab";
+import { exportUrl, isMetricKey, metricKeyFor, type Experiment, type ExperimentMeta, type Job, type LabMeta, type StrategyRef } from "@/lib/lab";
 
 // ---------------------------------------------------------------- job progress
 export function JobBar({ job, error, onCancel }: { job: Job | null; error: string | null; onCancel: () => void }) {
@@ -367,6 +367,30 @@ export function ExportBar({ exp }: { exp: Experiment }) {
       <a className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-well" href={exportUrl(exp.id, "json")}>
         <FileJson className="h-3.5 w-3.5" />完整 JSON
       </a>
+      {exp.kind === "industry" && (
+        <>
+          <a className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-well" href={exportUrl(exp.id, "panel")}
+            title="長格式：每列＝一個期間 × 產業 × 企業 × 策略或指標；含原始值、方向、可否評估、排除原因、同業百分位、五分位、是否入選與後續 ROE／ROA／報酬。實驗執行時產生並保存">
+            <Download className="h-3.5 w-3.5" />逐家資料 CSV（長格式）
+          </a>
+          <a className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-well" href={exportUrl(exp.id, "panel_columns")}
+            title="每個欄位的說明，以及屬於選股日可得、後續觀察或研究設定">
+            <FileText className="h-3.5 w-3.5" />欄位說明
+          </a>
+        </>
+      )}
+      {(exp.kind === "backtest" || exp.kind === "compare") && (
+        <>
+          <a className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-well" href={exportUrl(exp.id, "panel")}
+            title="整個評估母體，每列一家企業 × 一個選股期間；含選股日特徵、各策略判定與後續結果，缺值留空。依實驗紀錄的設定重新計算，約需數秒至數十秒">
+            <Download className="h-3.5 w-3.5" />逐家資料 CSV
+          </a>
+          <a className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-well" href={exportUrl(exp.id, "panel_columns")}
+            title="每個欄位的說明、單位，以及屬於選股日可得或後續觀察">
+            <FileText className="h-3.5 w-3.5" />欄位說明
+          </a>
+        </>
+      )}
       {exp.tables.map((t) => (
         <a key={t} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-ink-2 shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-well" href={exportUrl(exp.id, "csv", t)}>
           <Download className="h-3.5 w-3.5" />CSV：{TABLE_LABEL[t] ?? t}
@@ -379,6 +403,8 @@ export function ExportBar({ exp }: { exp: Experiment }) {
 const TABLE_LABEL: Record<string, string> = {
   selected: "入選企業", summary: "各期摘要", population: "評分與報酬", strategies: "策略比較", variants: "條件變體",
   base_ranking: "原始排名", monte_carlo: "蒙地卡羅", one_at_a_time: "單一權重調整", companies: "企業", artificial: "人為缺失",
+  matrix: "產業策略比較矩陣", effectiveness: "全樣本有效性", quintiles: "五分位分析", portfolio: "投資組合（各年度）",
+  conditions: "A–E 條件分析", coverage: "資料覆蓋率",
 };
 
 export function ResultHeader({ exp, children }: { exp: Experiment; children?: ReactNode }) {
@@ -437,7 +463,7 @@ export function StrategySelect({ meta, value, onChange, allowBaseline = true, la
           const v = e.target.value;
           if (v === "custom-metric") {
             const m = meta.rank_metrics?.[0];
-            if (m) onChange({ baseline: `metric:${m.key}:${m.default_direction}` });
+            if (m) onChange({ baseline: metricKeyFor(m) });
           } else onChange(keyRef(v));
         }}>
           <optgroup label="我的策略">
@@ -472,7 +498,7 @@ export function MetricRankPicker({ meta, value, onChange }: { meta: LabMeta; val
       <Field label="排名指標" hint="使用選股日當時可取得的最新年報數值">
         <Select value={metric} onChange={(e) => {
           const m = meta.rank_metrics?.find((x) => x.key === e.target.value);
-          if (m) onChange(`metric:${m.key}:${m.default_direction}`);
+          if (m) onChange(metricKeyFor(m));
         }}>
           {groups.map((g) => (
             <optgroup key={g} label={g}>
@@ -481,8 +507,9 @@ export function MetricRankPicker({ meta, value, onChange }: { meta: LabMeta; val
           ))}
         </Select>
       </Field>
-      <Field label="排序方向">
+      <Field label="排序方向" hint={dir ? undefined : "此指標沒有預設方向（不預設越高或越低越好），請自行選擇"}>
         <Select value={dir} onChange={(e) => onChange(`metric:${metric}:${e.target.value}`)}>
+          {!dir && <option value="" disabled>請選擇方向</option>}
           <option value="desc">由高至低</option>
           <option value="asc">由低至高</option>
         </Select>
@@ -492,8 +519,8 @@ export function MetricRankPicker({ meta, value, onChange }: { meta: LabMeta; val
 }
 
 export interface SelectionValue {
-  mode: "full" | "pass" | "score" | "top_n"; threshold?: number | null; top_n?: number | null; piotroski_min: number;
-  require_complete?: boolean;
+  mode: "full" | "pass" | "score" | "top_n" | "top_pct"; threshold?: number | null; top_n?: number | null; piotroski_min: number;
+  require_complete?: boolean; top_pct?: number | null;
 }
 
 export function SelectionFields({ value, onChange, piotroski, rank }:
@@ -506,8 +533,14 @@ export function SelectionFields({ value, onChange, piotroski, rank }:
           <option value="pass">通過硬性條件（完全＋部分符合）</option>
           <option value="score">分數 ≥ 門檻</option>
           <option value="top_n">分數前 N 名</option>
+          <option value="top_pct">分數前 X%</option>
         </Select>
       </Field>
+      {value.mode === "top_pct" && (
+        <Field label="前 X%（0–100）" hint="家數 = ⌈X% × 可評估母體家數⌉，至少 1 家；不足時不補入">
+          <Input type="number" min={1} max={100} step={1} value={value.top_pct ?? 20} onChange={(e) => onChange({ ...value, top_pct: Number(e.target.value) })} />
+        </Field>
+      )}
       {value.mode === "score" && (
         <Field label="分數門檻（0–100）">
           <Input type="number" min={0} max={100} value={value.threshold ?? 60} onChange={(e) => onChange({ ...value, threshold: Number(e.target.value) })} />
@@ -525,13 +558,16 @@ export function SelectionFields({ value, onChange, piotroski, rank }:
         </label>
         <span className="text-[12px] text-ink-3">結果會列出排除家數與原因；不適用 Piotroski 基準</span>
       </div>
-      {rank && value.mode !== "top_n" && (
+      {rank && value.mode !== "top_n" && value.mode !== "top_pct" && (
         <Field label="單一指標排名取前 N 名" hint="單一指標排名一律依原始數值取前 N 名">
           <Input type="number" min={1} max={500} value={value.top_n ?? 20} onChange={(e) => onChange({ ...value, top_n: Number(e.target.value) })} />
         </Field>
       )}
       {piotroski && (
-        <Field label="Piotroski 入選門檻（F ≥）" hint="只用於 Piotroski 基準">
+        <Field label={value.mode === "top_n" || value.mode === "top_pct" ? "Piotroski（排名模式）" : "Piotroski 入選門檻（F ≥，門檻模式）"}
+          hint={value.mode === "top_n" || value.mode === "top_pct"
+            ? "入選方式為「前 N 名／前 X%」：Piotroski 依 F 由高至低取同樣的家數規則，同分依股票代號由小到大；此門檻不使用"
+            : "其他入選方式：九項訊號齊全且 F ≥ 門檻者全部納入"}>
           <Input type="number" min={0} max={9} value={value.piotroski_min} onChange={(e) => onChange({ ...value, piotroski_min: Number(e.target.value) })} />
         </Field>
       )}

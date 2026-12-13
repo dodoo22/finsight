@@ -3,12 +3,13 @@
 // 多策略比較: same data, dates, capital and costs for every strategy (plus the Piotroski baseline).
 
 import { useState } from "react";
-import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Select } from "@/components/ui";
+import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Select, Tabs } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { metricKeyName, num, pct, useLabJob, type Experiment, type LabMeta, type Stat as St, type StrategyRef } from "@/lib/lab";
+import { incompleteMetricKey, metricKeyFor, metricKeyName, num, pct, useLabJob, type Experiment, type LabMeta, type Stat as St, type StrategyRef } from "@/lib/lab";
 import { fmtMetric, type MetricRankInfo } from "./MetricRank";
 import type { Bench, Portfolio } from "./BacktestTab";
 import { Bars, Heatmap, Lines, useSeriesLegend } from "./charts";
+import { IndustryStudy } from "./IndustryStudy";
 import {
   ChartFrame, CompanyLink, DataTable, DEFAULT_SELECTION, Definitions, Insufficient, JobBar, keyRef, MethodNotes, pickPortfolio,
   PortfolioFields, refKey, ResultHeader, SelectionFields, type PortfolioValue, type SelectionValue,
@@ -22,9 +23,14 @@ interface StratResult {
   pit?: { latest_annual: string; latest_annual_available_on: string }; universe_size?: number;
   completeness?: { enabled: boolean; applicable: boolean; universe?: number; excluded?: number };
   metric_rank?: MetricRankInfo | null;
+  sample?: {
+    common: number | null; universe: number; hard_fail: number | null; insufficient: number; eligible: number | null; eligible_label: string;
+    population: number | null; with_return: number | null; with_roe_next: number | null;
+  };
+  cutoff_ties?: CutoffTies | null;
   population?: {
-    n: number | null; definition: string; next_fiscal_year: string | null;
-    spearman_return: { rho?: number | null; p_value: number | null; n?: number }; spearman_roe_next: { rho?: number | null; p_value: number | null; n?: number };
+    n: number | null; definition: string; next_fiscal_year: string | null; candidates?: number; n_roe_next?: number; no_price?: number; ranking_note?: string;
+    spearman_return: Rho; spearman_roe_next: Rho;
     groups: { group: string; label: string; n: number; value_range: [number, number] | null; return_median: number | null; roe_next_median: number | null; roe_next_n: number }[];
   };
   positions: { code: string; name: string; score: number | null; return_pct: number | null; excluded: string | null }[];
@@ -52,6 +58,18 @@ const fmtChar = (k: string, v: number | null | undefined) => {
 };
 
 export function CompareTab({ meta, initial, onOpen }: { meta: LabMeta; initial?: Record<string, unknown>; onOpen?: (id: number) => void }) {
+  // 全市場比較 (the original comparison) and 產業研究 (industry-specific study) share this tab
+  const [mode, setMode] = useState<"market" | "industry">(initial?.industries ? "industry" : "market");
+  return (
+    <div className="space-y-4">
+      <Tabs small value={mode} onChange={setMode} items={[{ value: "market", label: "全市場比較" }, { value: "industry", label: "產業研究" }]} />
+      {mode === "market" ? <MarketCompare meta={meta} initial={initial?.industries ? undefined : initial} onOpen={onOpen} />
+        : <IndustryStudy meta={meta} initial={initial?.industries ? initial : undefined} onOpen={onOpen} />}
+    </div>
+  );
+}
+
+function MarketCompare({ meta, initial, onOpen }: { meta: LabMeta; initial?: Record<string, unknown>; onOpen?: (id: number) => void }) {
   const init = initial as Record<string, never> | undefined;
   const [picked, setPicked] = useState<string[]>(
     init?.strategies ? (init.strategies as StrategyRef[]).map(refKey) : [...meta.strategies.slice(0, 2).map((s) => `s:${s.id}`), "b:piotroski"]);
@@ -60,7 +78,7 @@ export function CompareTab({ meta, initial, onOpen }: { meta: LabMeta; initial?:
   const [pf, setPf] = useState<PortfolioValue>(() => pickPortfolio(init));
   const [minSel, setMinSel] = useState<number>(init?.min_selected ?? 5);
   const [common, setCommon] = useState<boolean>(init?.common_sample ?? false);
-  const [extra, setExtra] = useState<string>(() => { const m = meta.rank_metrics?.[0]; return m ? `metric:${m.key}:${m.default_direction}` : ""; });
+  const [extra, setExtra] = useState<string>(() => { const m = meta.rank_metrics?.[0]; return m ? metricKeyFor(m) : ""; });
   const [name, setName] = useState("");
   const [expId, setExpId] = useState<number | null>(null);
   const job = useLabJob();
@@ -94,15 +112,17 @@ export function CompareTab({ meta, initial, onOpen }: { meta: LabMeta; initial?:
               <span className="text-[12px] text-ink-3">加入其他單一指標排名：</span>
               <Select className="w-44" value={extra.split(":")[1]} onChange={(e) => {
                 const m = meta.rank_metrics?.find((x) => x.key === e.target.value);
-                if (m) setExtra(`metric:${m.key}:${m.default_direction}`);
+                if (m) setExtra(metricKeyFor(m));
               }}>
                 {meta.rank_metrics.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
               </Select>
-              <Select className="w-28" value={extra.split(":")[2]} onChange={(e) => setExtra(`metric:${extra.split(":")[1]}:${e.target.value}`)}>
+              <Select className="w-28" value={extra.split(":")[2]} onChange={(e) => setExtra(`metric:${extra.split(":")[1]}:${e.target.value}`)}
+                title={incompleteMetricKey(extra) ? "此指標沒有預設方向，請自行選擇" : undefined}>
+                {incompleteMetricKey(extra) && <option value="" disabled>請選擇方向</option>}
                 <option value="desc">由高至低</option>
                 <option value="asc">由低至高</option>
               </Select>
-              <Button size="sm" variant="secondary" disabled={!extra || picked.includes(`b:${extra}`)} onClick={() => setPicked([...picked, `b:${extra}`])}>加入比較</Button>
+              <Button size="sm" variant="secondary" disabled={!extra || incompleteMetricKey(extra) || picked.includes(`b:${extra}`)} onClick={() => setPicked([...picked, `b:${extra}`])}>加入比較</Button>
             </div>
           )}
           <label className="mt-3 flex items-center gap-2 text-[13px] text-ink-2" title="只使用每個待比較策略都能評估的企業，確保比較公平">
@@ -188,14 +208,31 @@ export function CompareResult({ exp }: { exp: Experiment<CompareData> }) {
       </div>
 
       {ss.some((s) => s.population?.n) && (
-        <Card title="排名與後續表現" subtitle="每個策略在自己的分析母體內（勾選共同有效樣本時為共同樣本），比較排名與後續報酬、隔年 ROE 的關係。單一指標排名以原始數值排序；高／中／低組為依排名三等分。">
+        <>
+        <Card title="各策略的樣本數" subtitle="由左至右逐步縮小：共同有效樣本 → 策略自身的篩選（規則策略保留原本的硬性條件，未修改）→ 分析母體 → 有後續報酬／隔年 ROE 的企業。">
+          <DataTable rows={ss.filter((s) => !s.error && s.sample)} rowKey={(s) => s.key} cols={[
+            { key: "n", label: "策略", value: (s) => s.name },
+            { key: "c", label: "共同有效樣本", align: "right", value: (s) => s.sample?.common ?? null, render: (s) => s.sample?.common ?? "未啟用" },
+            { key: "u", label: "評估母體", align: "right", value: (s) => s.sample?.universe ?? null },
+            { key: "hf", label: "未通過硬性條件", align: "right", value: (s) => s.sample?.hard_fail ?? null, render: (s) => s.sample?.hard_fail ?? "—（無硬性條件）" },
+            { key: "e", label: "可進入分析", align: "right", value: (s) => s.sample?.eligible ?? null,
+              render: (s) => <span title={s.sample?.eligible_label}>{s.sample?.eligible ?? "—"} <span className="text-xs text-ink-3">{s.sample?.eligible_label}</span></span> },
+            { key: "r", label: "有後續報酬", align: "right", value: (s) => s.sample?.with_return ?? null,
+              render: (s) => <span title={s.population?.no_price ? `${s.population.no_price} 家沒有股價` : undefined}>{s.sample?.with_return ?? "—"}</span> },
+            { key: "roe", label: "有隔年 ROE", align: "right", value: (s) => s.sample?.with_roe_next ?? null },
+            { key: "t", label: "第 N 名同分", render: (s) => s.cutoff_ties ? <TieNote t={s.cutoff_ties} /> : <span className="text-xs text-ink-3">—</span> },
+          ]} />
+        </Card>
+        <Card title="排名與後續表現" subtitle={(ss.find((s) => s.population?.ranking_note)?.population?.ranking_note ?? "") + " 高／中／低組為依排名三等分。單一指標排名以原始數值排序。"}>
           <DataTable rows={ss.filter((s) => !s.error && s.population)} rowKey={(s) => s.key} cols={[
             { key: "n", label: "策略", value: (s) => s.name },
-            { key: "pn", label: "母體", align: "right", value: (s) => s.population?.n ?? null },
+            { key: "pn", label: "分析母體", align: "right", value: (s) => s.population?.n ?? null, render: (s) => <span title={s.population?.definition}>{s.population?.n ?? "—"}</span> },
             { key: "rr", label: "ρ 排名 vs 報酬", align: "right", value: (s) => s.population?.spearman_return.rho ?? null,
               render: (s) => rho(s.population?.spearman_return) },
+            { key: "rrp", label: "p 值", align: "right", value: (s) => s.population?.spearman_return.p_value ?? null, render: (s) => pv(s.population?.spearman_return) },
             { key: "re", label: `ρ 排名 vs 隔年 ROE`, align: "right", value: (s) => s.population?.spearman_roe_next.rho ?? null,
               render: (s) => rho(s.population?.spearman_roe_next) },
+            { key: "rep", label: "p 值", align: "right", value: (s) => s.population?.spearman_roe_next.p_value ?? null, render: (s) => pv(s.population?.spearman_roe_next) },
             ...(["high", "mid", "low"] as const).map((g) => ({
               key: `roe_${g}`, label: `${{ high: "高", mid: "中", low: "低" }[g]}組隔年 ROE 中位數`, align: "right" as const,
               value: (s: StratResult) => s.population?.groups.find((x) => x.group === g)?.roe_next_median ?? null,
@@ -209,6 +246,7 @@ export function CompareResult({ exp }: { exp: Experiment<CompareData> }) {
             { key: "fy", label: "隔年", render: (s) => s.population?.next_fiscal_year ? `FY${s.population.next_fiscal_year}` : "尚未公告" },
           ]} />
         </Card>
+        </>
       )}
 
       {navRows.length > 1 && (
@@ -306,9 +344,25 @@ export function CompareResult({ exp }: { exp: Experiment<CompareData> }) {
   );
 }
 
-function rho(t?: { rho?: number | null; p_value: number | null }) {
-  if (!t || t.rho === null || t.rho === undefined) return "—";
-  return <span title={t.p_value === null ? undefined : `p = ${t.p_value.toPrecision(3)}`}>{t.rho.toFixed(3)}</span>;
+interface Rho { rho?: number | null; p_value: number | null; n?: number; note?: string }
+export interface CutoffTies { value: number; field: string; tied: number; included: number; left_out: string[]; rule: string; note: string }
+
+function rho(t?: Rho) {
+  if (!t || t.rho === null || t.rho === undefined) return <span title={t?.note}>—</span>;
+  return <span>{t.rho.toFixed(3)} <span className="text-xs text-ink-3">n={t.n}</span></span>;
+}
+function pv(t?: Rho) {
+  if (!t || t.p_value === null || t.p_value === undefined) return "—";
+  return t.p_value < 0.001 ? "< 0.001" : t.p_value.toFixed(3);
+}
+
+export function TieNote({ t }: { t: CutoffTies }) {
+  const v = t.field === "score" ? t.value.toFixed(2) : t.field === "f_score" ? `F=${t.value}` : String(Number(t.value.toFixed(4)));
+  return (
+    <span className="text-xs text-ink-2" title={`${t.rule}。${t.note}${t.left_out.length ? `\n未入選的同分企業：${t.left_out.join("、")}` : ""}`}>
+      {t.tied > 1 ? `${v} 有 ${t.tied} 家同分，入選 ${t.included} 家` : "無同分"}
+    </span>
+  );
 }
 
 function CommonSampleNote({ c }: { c?: CompareData["common_sample"] }) {
