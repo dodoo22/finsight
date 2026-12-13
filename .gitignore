@@ -24,3 +24,6 @@ frontend/next-env.d.ts
 .DS_Store
 *.log
 backend/data/finmind_cache/
+
+# local research exports (experiment data stays on this machine)
+/exports/
