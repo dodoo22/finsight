@@ -16,10 +16,14 @@ Design (see docs/RESEARCH_LAB.md, 「產業研究」)
   (b) the common valid sample of that industry, period **and target**. For items with a direction the
   direction-adjusted ρ (sign flipped for ``asc``) is also given; ``none`` / ``range`` items only get the raw ρ.
 * Quintiles: tie-preserving groups on the raw value (Q1 = lowest), see stats.quantile_groups.
-* Portfolios: only items with a selection rule (rule strategies, Piotroski, indicators with desc / asc / range).
-  Top N or top X % of the eligible pool; with the common-sample option every item draws from the same pool and
-  the same number. A shortfall is reported, never filled from ineligible companies. The industry benchmark is a
-  self-built equal-weight buy-and-hold of the industry's companies (not an official index).
+* Portfolios: every item has its own selection spec (``metric_config``: full / pass / threshold / top N / top X % /
+  range / none). Comparison mode "default" (A) uses each item's own spec, so items may select different numbers;
+  mode "unified" (B) replaces the cut-off of rankable items by the experiment's Top N / Top X % while keeping
+  required conditions, validity limits and explicit ranges (``metric_config.unified_override``); items that cannot
+  be ranked keep out of the portfolio, with the reason. With the common-sample option every item draws from the
+  companies that *every selecting item can evaluate* (not those passing every item's rule); in mode B every item
+  then takes the same number. A shortfall is reported, never filled. The industry benchmark is a self-built
+  equal-weight buy-and-hold of the industry's companies (not an official index).
 """
 
 from __future__ import annotations
@@ -31,8 +35,8 @@ from app.indicators.dataset import Dataset
 from app.lab import market, portfolio, stats
 from app.lab.pit import DEADLINE_NOTE, available_on, pit_dataset
 from app.lab.research_industry import LIMITATIONS as CLASS_LIMITATIONS, info as industry_info
-from app.lab.selection import (PCT_RULE, SelectionRule, cut_count, is_complete, piotroski_order, score_piotroski,
-                               score_strategy)
+from app.lab.metric_config import describe_selection
+from app.lab.selection import PCT_RULE, SelectionRule, cut_count, is_complete, score_piotroski, score_strategy
 from app.rules.schema import StrategyDefinition, iter_conditions
 
 TARGETS = [("roe_next", "次年 ROE", "percent"), ("roa_next", "次年 ROA", "percent"), ("return_pct", "後續報酬", "percent")]
@@ -40,7 +44,7 @@ MIN_SPEARMAN_N = 10
 QUINTILES = 5
 TIE_RULE = {"rules": "評分由高至低，同分依股票代號由小到大", "piotroski": "F-Score 由高至低，同分依股票代號由小到大",
             "desc": "指標原始值由高至低，同值依股票代號由小到大", "asc": "指標原始值由低至高，同值依股票代號由小到大",
-            "range": "區間內企業全部入選（不取前 N 名），依股票代號列出"}
+            "range": "區間內企業全部入選，依股票代號列出"}
 LIMITATIONS = [
     DEADLINE_NOTE,
     *CLASS_LIMITATIONS,
@@ -64,12 +68,24 @@ class Item:
     kind: str                     # rules | piotroski | metric
     definition: object = None     # StrategyDefinition for rules
     metric: str | None = None
-    direction: str = "desc"       # rules / piotroski: desc; metric: desc | asc | range | none
-    range: list | None = None
+    direction: str = "desc"       # rules / piotroski: desc (score); metric: desc | asc | none (legacy: range)
+    range: list | None = None     # legacy (direction "range"); new items keep the range in the selection spec
     strategy_id: int | None = None
     version: int | None = None
     data_status: str = "supported"
     unsupported_reason: str | None = None
+    selection: dict | None = None          # spec actually used in this experiment (None = no portfolio)
+    selection_default: dict | None = None  # the item's saved default spec when the experiment ran
+    override_note: str | None = None       # why / how mode B changed the spec, or why the item cannot take part
+    condition_only: bool = False           # added only for the condition analysis (no selection)
+
+    def __post_init__(self):
+        if self.selection is None and self.selection_default is None and not self.condition_only:
+            # legacy construction (direction + range only): the old behaviour, range → every company inside it
+            if self.kind == "metric" and self.direction == "range" and self.range:
+                self.selection = {"mode": "range", "range": list(self.range)}
+            elif self.kind != "metric" or self.direction in ("desc", "asc"):
+                self.selection = {"mode": "top_pct", "top_pct": 20.0}
 
     @property
     def sign(self) -> int | None:
@@ -79,13 +95,29 @@ class Item:
 
     @property
     def selects(self) -> bool:
-        return self.data_status == "supported" and (self.kind != "metric" or self.direction in ("desc", "asc", "range"))
+        return self.data_status == "supported" and bool(self.selection) and self.selection.get("mode") != "none"
+
+    def label(self, spec: dict | None) -> str | None:
+        return describe_selection(self.kind, self.direction, spec) if spec else None
+
+    @property
+    def overridden(self) -> bool:
+        """本次使用的選股規則與項目預設不同（不選股與「不選股」預設視為相同）。"""
+        if not self.selection_default:
+            return False
+        used = self.selection if self.selects else {"mode": "none"}
+        default = self.selection_default if self.selection_default.get("mode") != "none" else {"mode": "none"}
+        return used != default
 
     def public(self) -> dict:
         return {"key": self.key, "name": self.name, "kind": self.kind, "metric": self.metric, "direction": self.direction,
                 "range": self.range, "strategy_id": self.strategy_id, "version": self.version,
                 "data_status": self.data_status, "unsupported_reason": self.unsupported_reason,
-                "selects": self.selects}
+                "selects": self.selects, "selection": self.selection, "selection_default": self.selection_default,
+                "selection_label": self.label(self.selection) if self.selects else "不參與投資組合",
+                "selection_default_label": self.label(self.selection_default),
+                "overridden": self.overridden,
+                "override_note": self.override_note, "condition_only": self.condition_only}
 
 
 @dataclass
@@ -95,7 +127,8 @@ class StudyParams:
     periods: list[tuple[date, date]]
     items: dict[str, Item]
     per_industry: dict[str, list[str]]          # research industry -> item keys (deduplicated)
-    selection: SelectionRule = field(default_factory=lambda: SelectionRule(mode="top_pct", top_pct=20))
+    selection: SelectionRule | None = None      # legacy: one rule for every item (= unified mode with that rule)
+    unified: dict | None = None                 # mode B: {"mode": "top_n" | "top_pct", "top_n" | "top_pct": …}
     common_sample: bool = True
     capital: float = 1_000_000
     include_fees: bool = True
@@ -104,6 +137,20 @@ class StudyParams:
     methods: dict = field(default_factory=lambda: {"full_sample": True, "quintiles": True, "portfolio": True})
     conditions_item: str | None = None
     min_selected: int = 5
+
+    def __post_init__(self):
+        if self.unified is None and self.selection is not None and self.selection.mode in ("top_n", "top_pct"):
+            m = self.selection.mode
+            self.unified = {"mode": m, m: self.selection.top_n if m == "top_n" else self.selection.top_pct}
+        if self.unified:  # legacy params: apply the unified cut-off to items still on the legacy default
+            from app.lab.metric_config import unified_override
+            for it in self.items.values():
+                if it.selection_default is None and it.selection is not None and it.direction != "range":
+                    it.selection, it.override_note = unified_override(it.kind, it.direction, it.selection, self.unified)
+
+    def rule(self) -> SelectionRule:
+        u = self.unified or {"mode": "top_pct", "top_pct": 20}
+        return SelectionRule(mode=u["mode"], top_n=u.get("top_n"), top_pct=u.get("top_pct"))
 
 
 # ------------------------------------------------------------------ per-period computation
@@ -117,7 +164,7 @@ def _next_fy(full: Dataset, base_fy: str, end: date) -> int | None:
     return None
 
 
-def _item_values(pds: Dataset, item: Item, codes: list[str], rule: SelectionRule) -> dict[str, dict]:
+def _item_values(pds: Dataset, item: Item, codes: list[str]) -> dict[str, dict]:
     """code -> {value, evaluable, eligible, reason, extra} for one item over `codes`."""
     out: dict[str, dict] = {}
     if item.data_status != "supported":
@@ -129,9 +176,8 @@ def _item_values(pds: Dataset, item: Item, codes: list[str], rule: SelectionRule
         for c in codes:
             p = pds.point(c, item.metric, "annual", i)
             v = p.value
-            out[c] = {"value": v, "evaluable": v is not None, "reason": None if v is not None else (p.reason or "資料不足")}
-            out[c]["eligible"] = v is not None and (item.direction != "range" or
-                                                    (item.range and item.range[0] <= v <= item.range[1]))
+            out[c] = {"value": v, "evaluable": v is not None, "eligible": v is not None,
+                      "reason": None if v is not None else (p.reason or "資料不足")}
         return out
     if item.kind == "piotroski":
         for r in score_piotroski(pds, codes=set(codes)):
@@ -139,8 +185,9 @@ def _item_values(pds: Dataset, item: Item, codes: list[str], rule: SelectionRule
             out[r["code"]] = {"value": r["f_score"], "evaluable": ok, "eligible": ok,
                               "reason": None if ok else f"九項訊號只有 {r['signals_available']} 項有資料"}
         return out
+    require_complete = bool((item.selection or item.selection_default or {}).get("require_complete"))
     for r in score_strategy(pds, item.definition, codes=set(codes)):
-        ok = r["score"] is not None and r["classification"] != "insufficient" and (is_complete(r) or not rule.require_complete)
+        ok = r["score"] is not None and r["classification"] != "insufficient" and (is_complete(r) or not require_complete)
         reason = None
         if not ok:
             if r["classification"] == "insufficient":
@@ -203,31 +250,43 @@ def _quintiles(rows: list[dict]) -> dict:
 
 
 def _order(item: Item):
-    if item.kind == "metric":
-        if item.direction == "asc":
-            return lambda r: (r["value"], r["code"])
-        if item.direction == "range":
-            return lambda r: r["code"]
-        return lambda r: (-r["value"], r["code"])
+    if item.kind == "metric" and item.direction == "asc":
+        return lambda r: (r["value"], r["code"])
+    if item.kind == "metric" and item.direction not in ("desc", "asc"):
+        return lambda r: r["code"]
     return lambda r: (-r["value"], r["code"])
 
 
-def _select(item: Item, pool: list[dict], n_target: int | None, rule: SelectionRule) -> tuple[list[dict], dict]:
+def _select(item: Item, pool: list[dict], n_target: int | None) -> tuple[list[dict], dict]:
+    """Apply the item's selection spec to the eligible pool. n_target: the same number for every item (mode B with
+    the common sample); otherwise the spec's own cut-off on this pool."""
+    spec = item.selection or {}
+    mode = spec.get("mode")
     ranked = sorted(pool, key=_order(item))
-    if item.kind == "metric" and item.direction == "range":
-        return ranked, {"rule": f"{item.range[0]:g} ≤ 值 ≤ {item.range[1]:g} 的企業全部入選", "target": None}
+    if spec.get("range"):
+        lo, hi = spec["range"]
+        ranked = [r for r in ranked if lo <= r["value"] <= hi]
+    info = {"rule": item.label(spec), "target": None, "ties": None, "shortfall": 0}
+    if mode == "full":
+        return [r for r in ranked if r.get("classification") == "full"], info
+    if mode in ("pass", "range"):
+        return ranked, info
+    if mode == "threshold":
+        t = spec["threshold"]
+        keep = (lambda v: v <= t) if (item.kind == "metric" and item.direction == "asc") else (lambda v: v >= t)
+        return [r for r in ranked if keep(r["value"])], info
+    rule = SelectionRule(mode=mode, top_n=spec.get("top_n"), top_pct=spec.get("top_pct"))
     n = n_target if n_target is not None else cut_count(len(ranked), rule)
     chosen = ranked[:n]
-    ties = None
     if chosen and len(ranked) > len(chosen):
         v = chosen[-1]["value"]
         tied = [r for r in ranked if r["value"] == v]
         if len(tied) > sum(r["value"] == v for r in chosen):
-            ties = {"value": v, "tied": len(tied), "included": sum(r["value"] == v for r in chosen),
-                    "rule": TIE_RULE["rules" if item.kind == "rules" else item.kind if item.kind == "piotroski" else item.direction]}
-    take = (f"前 {rule.top_pct:g}%（{PCT_RULE}）" if rule.mode == "top_pct" else f"前 {rule.top_n or 10} 名")
-    return chosen, {"rule": take, "target": n, "ties": ties,
-                    "shortfall": max(0, n - len(chosen)) if n is not None else 0}
+            info["ties"] = {"value": v, "tied": len(tied), "included": sum(r["value"] == v for r in chosen),
+                            "rule": TIE_RULE["rules" if item.kind == "rules" else
+                                             item.kind if item.kind == "piotroski" else item.direction]}
+    info.update(target=n, shortfall=max(0, n - len(chosen)))
+    return chosen, info
 
 
 def _simulate(codes: list[str], p: StudyParams, start: date, end: date) -> dict:
@@ -297,7 +356,7 @@ def run_period(full: Dataset, p: StudyParams, start: date, end: date, cache: dic
     for k in used:
         if check:
             check()
-        values[k] = _item_values(pds, p.items[k], union, p.selection)
+        values[k] = _item_values(pds, p.items[k], union)
     tg = _targets(full, union, nfy, start, end, p.include_dividends, cache)
     bench_series, bench_reason = market.benchmark()
     mkt = portfolio.index_series(bench_series, start, end, p.capital, p.rf_pct) if bench_series else \
@@ -332,7 +391,7 @@ def _industry(p: StudyParams, ind: str, codes: list[str], keys: list[str], value
     # portfolio common pool: evaluable by every selecting item
     selecting = [k for k in analysable if p.items[k].selects]
     pf_common = [c for c in codes if all(values[k][c]["evaluable"] for k in selecting)]
-    n_common_target = cut_count(len(pf_common), p.selection) if p.common_sample else None
+    n_common_target = cut_count(len(pf_common), p.rule()) if (p.common_sample and p.unified) else None
     selections = {}
     for k in keys:
         it = p.items[k]
@@ -362,17 +421,19 @@ def _industry(p: StudyParams, ind: str, codes: list[str], keys: list[str], value
         if p.methods.get("portfolio", True):
             if not it.selects:
                 out["portfolio"] = {"status": "no_selection_rule" if it.data_status == "supported" else "unsupported",
-                                    "reason": ("未設定評估方向（none），只做全樣本與分組分析，不參與投資組合回測"
-                                               if it.data_status == "supported" else "資料尚未支援")}
+                                    "reason": ("資料尚未支援" if it.data_status != "supported" else
+                                               it.override_note or "設定為不選股：只做全樣本統計與分組分析")}
             else:
-                pool = [{"code": c, "value": v[c]["value"]} for c in codes if v[c]["eligible"]
-                        and (not p.common_sample or c in set(pf_common))]
-                chosen, info = _select(it, pool, n_common_target, p.selection)
+                pf_set = set(pf_common)
+                pool = [{"code": c, "value": v[c]["value"], "classification": v[c].get("classification")}
+                        for c in codes if v[c]["eligible"] and (not p.common_sample or c in pf_set)]
+                chosen, info = _select(it, pool, n_common_target)
                 sim = _simulate([r["code"] for r in chosen], p, start, end)
                 selections[k] = {r["code"] for r in chosen}
                 out["portfolio"] = {"status": "ok" if chosen else "empty", "pool": len(pool), "selected": len(chosen),
                                     "selected_share": round(len(chosen) / len(pool), 4) if pool else None,
                                     "codes": [r["code"] for r in chosen], **info,
+                                    "override_note": it.override_note,
                                     "insufficient": len(chosen) < p.min_selected,
                                     **{f: sim.get(f) for f in ("total_return_pct", "annualized_pct", "volatility_pct",
                                                                "sharpe", "max_drawdown_pct", "invested_count",
@@ -435,7 +496,7 @@ def _matrix(periods: list[dict], p: StudyParams) -> dict:
             c["status"] = ("unsupported" if it.data_status != "supported" else
                            "ok" if c["coverage"] else "no_data")
             c["directed"] = it.sign is not None
-            c["portfolio"] = "ok" if it.selects else ("no_direction" if it.data_status == "supported" else "unsupported")
+            c["portfolio"] = "ok" if it.selects else ("no_selection" if it.data_status == "supported" else "unsupported")
             cells[f"{ind}|{k}"] = c
     return {"cells": cells,
             "note": "相關係數為各期間 Spearman ρ 的簡單平均（括號內為有值期數）；有方向的指標顯示方向調整後 ρ"
@@ -491,6 +552,7 @@ def panel_rows(per: dict, p: StudyParams) -> list[list]:
                 t = tg[c]
                 out.append([per["start"], per["end"], per["base_fy"], per["next_fy"], c, ind, industry_info(ind)["name"],
                             k, it.name, it.kind, it.strategy_id, it.version, it.metric, it.direction,
+                            it.label(it.selection) if it.selects else None,
                             v["value"], v["evaluable"], v.get("eligible"), v["reason"], v.get("classification"),
                             pct.get(c), q.get(c), c in sel if it.selects else None,
                             c in common_sets["roe_next"], c in common_sets["roa_next"], c in common_sets["return_pct"],
@@ -502,16 +564,17 @@ PANEL_COLUMNS = [
     ("period_start", "選股日", "研究設定"), ("period_end", "觀察期間結束日", "研究設定"),
     ("base_fiscal_year", "選股使用的年報年度（選股日已可取得的最新年度）", "選股日可得"),
     ("next_fiscal_year", "次年 ROE／ROA 的年度", "後續觀察"),
-    ("code", "股票代號", "識別"), ("research_industry", "研究次產業代碼（semi_mfg／ic_design／food）", "識別"),
-    ("research_industry_name", "研究次產業名稱", "識別"),
+    ("code", "股票代號", "識別"), ("research_industry", "研究產業代碼（分類版本中的代碼；官方產業別為 tw:<產業別>）", "識別"),
+    ("research_industry_name", "研究產業名稱", "識別"),
     ("item_key", "策略或指標代碼（sN＝策略 N；piotroski；metric:指標）", "識別"), ("item_name", "策略或指標名稱", "識別"),
     ("item_kind", "rules（規則策略，值＝評分 0–100）／piotroski（值＝F-Score 0–9）／metric（值＝指標原始值）", "識別"),
     ("strategy_id", "策略 ID（規則策略）", "識別"), ("strategy_version", "策略版本（實驗時）", "識別"),
     ("metric", "指標代碼（metric 類）", "識別"),
-    ("direction", "評估方向：desc 由高至低／asc 由低至高／range 區間／none 不預設方向", "研究設定"),
+    ("direction", "評估方向：desc 高值優先／asc 低值優先／none 不設定好壞方向（舊實驗可能有 range）", "研究設定"),
+    ("selection_rule", "本次實驗實際使用的選股規則（空白＝不參與投資組合）", "研究設定"),
     ("value", "原始分數或指標值（空白＝無法計算，見 exclusion_reason）", "選股日可得"),
     ("evaluable", "是否可評估（有值；規則策略需非「資料不足」）", "選股日可得"),
-    ("eligible", "是否符合選股資格（規則策略需通過硬性條件；range 需在區間內）", "選股日可得"),
+    ("eligible", "是否進入選股母體（規則策略需通過硬性條件；門檻與區間在選股時套用，見 selection_rule）", "選股日可得"),
     ("exclusion_reason", "無法評估的原因", "選股日可得"),
     ("classification", "規則策略分類：full／partial／insufficient／fail", "選股日可得"),
     ("industry_pct_rank", "同產業同期間原始值百分位（0＝最低、100＝最高，同值取平均名次；與方向無關）", "選股日可得"),

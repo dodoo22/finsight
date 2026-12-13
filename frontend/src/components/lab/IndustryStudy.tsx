@@ -6,11 +6,12 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Loading, Select, Tabs } from "@/components/ui";
-import { post } from "@/lib/api";
+import { api, del, post } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { num, pct, pctPlain, pval, ratio, useLabJob, type Experiment, type LabMeta } from "@/lib/lab";
 import { Heatmap, SimpleBars } from "./charts";
 import { ChartFrame, DataTable, Insufficient, JobBar, MethodNotes, ResultHeader } from "./common";
+import { allItems, OriginBadge, ResearchSettingsPanel, useResearchSettings, type Selection } from "./ResearchSettings";
 
 // ---------------------------------------------------------------- types
 type Target = "roe_next" | "roa_next" | "return_pct";
@@ -21,7 +22,7 @@ interface Ref { id: string; title: string; url?: string; verified?: boolean }
 interface LibMetric {
   key: string; name: string; category: string; unit: string; formula: string; missing_rule: string;
   direction: "desc" | "asc" | "range" | "none"; direction_label: string; range: [number, number] | null;
-  industries: string[]; valid_rule?: string; limitations?: string; references: Ref[];
+  valid_rule?: string; limitations?: string | string[]; references: Ref[];
   data_status: "supported" | "unsupported"; unsupported_reason?: string; rankable: boolean; custom: boolean; custom_note?: string;
   availability: Record<string, { n: number; valid: number; coverage: number | null }>; availability_period: string;
 }
@@ -31,8 +32,8 @@ interface IndustryMeta {
   metric_library: LibMetric[]; config_version: string; preferences: { version: number; created_at: string | null };
   directions: Record<string, string>;
   defaults: { industries: string[]; common_metrics: string[]; industry_metrics: Record<string, string[]>;
-    common_strategy_ids: number[]; include_piotroski: boolean; periods: Period[];
-    selection: { mode: "top_n" | "top_pct"; top_pct: number; top_n: number } };
+    strategies: { strategy_id?: number; baseline?: string }[]; comparison_mode: "default" | "unified"; periods: Period[];
+    selection: { mode: "top_n" | "top_pct"; top_pct: number; top_n: number }; conditions_strategy: number | null };
   limitations: string[];
 }
 interface Period { start: string; end: string }
@@ -71,7 +72,10 @@ interface PeriodRes {
   industries: Record<string, IndRes>;
 }
 interface ItemPub { key: string; name: string; kind: "rules" | "piotroski" | "metric"; direction: string | null; range: [number, number] | null;
-  strategy_id: number | null; version: number | null; data_status: string; unsupported_reason: string | null; selects: boolean }
+  strategy_id: number | null; version: number | null; data_status: string; unsupported_reason: string | null; selects: boolean;
+  // recorded since per-item settings (older experiments do not have them)
+  selection?: Selection | null; selection_default?: Selection | null; selection_label?: string; selection_default_label?: string | null;
+  overridden?: boolean; override_note?: string | null; condition_only?: boolean }
 type Measure = "rho_roe_next" | "rho_roa_next" | "rho_return" | "excess_vs_industry_pct" | "coverage";
 type Cell = { item: string; industry: string; status: string; directed: boolean; portfolio: string } & Record<Measure, number | null> & Record<string, unknown>;
 export interface IndustryData {
@@ -82,30 +86,73 @@ export interface IndustryData {
 
 const STATUS: Record<string, string> = {
   small_sample: "樣本不足", no_variance: "無變異", unsupported: "資料尚未支援", no_data: "無資料",
-  no_selection_rule: "未設方向", no_direction: "未設方向", empty: "無入選",
+  no_selection_rule: "不選股", no_direction: "未設方向", no_selection: "不選股", empty: "無入選",
 };
-const DIR_LABEL: Record<string, string> = { desc: "由高至低", asc: "由低至高", range: "區間", none: "不設方向" };
+const DIR_LABEL: Record<string, string> = { desc: "高值優先", asc: "低值優先", range: "區間", none: "不設方向" };
 
 // ---------------------------------------------------------------- setup
 export function IndustryStudy({ meta, initial, onOpen }: { meta: LabMeta; initial?: Record<string, unknown>; onOpen?: (id: number) => void }) {
   const { data: im, error, reload } = useApi<IndustryMeta>("/api/lab/industry/meta");
+  // loading a template remounts the form with the template's settings
+  const [seed, setSeed] = useState<{ params?: Record<string, unknown>; n: number }>({ params: initial, n: 0 });
   if (error) return <ErrorBox>{error}</ErrorBox>;
   if (!im) return <Loading label="載入產業研究設定…" />;
-  return <IndustryForm meta={meta} im={im} reload={reload} initial={initial} onOpen={onOpen} />;
+  return <IndustryForm key={seed.n} meta={meta} im={im} reload={reload} initial={seed.params} onOpen={onOpen}
+    onLoad={(params) => setSeed({ params, n: seed.n + 1 })} />;
 }
 
-function IndustryForm({ meta, im, reload, initial, onOpen }:
-  { meta: LabMeta; im: IndustryMeta; reload: () => void; initial?: Record<string, unknown>; onOpen?: (id: number) => void }) {
+interface Template { id: number; name: string; description: string; params: Record<string, unknown>; updated_at: string | null }
+
+function TemplateBar({ current, onLoad }: { current: () => Record<string, unknown>; onLoad: (p: Record<string, unknown>) => void }) {
+  const { data, reload } = useApi<Template[]>("/api/lab/templates");
+  const [pick, setPick] = useState<number | "">("");
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const t = data?.find((x) => x.id === pick);
+  async function act(fn: () => Promise<unknown>, ok: string) {
+    setMsg(null);
+    try { await fn(); reload(); setMsg({ ok: true, text: ok }); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+  }
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-well px-3 py-2 text-[13px]">
+      <span className="text-[12px] text-ink-3">研究範本</span>
+      <Select className="w-64" value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : "")}>
+        <option value="">{data?.length ? "選擇範本…" : "尚無範本"}</option>
+        {data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+      </Select>
+      <Button size="sm" variant="secondary" disabled={!t} onClick={() => t && onLoad(t.params)}>載入</Button>
+      <Button size="sm" variant="ghost" disabled={!t} onClick={() => t && act(() => api(`/api/lab/templates/${t.id}`, { method: "PUT", json: { name: t.name, description: t.description, params: current() } }), "已用目前設定更新範本")}>以目前設定更新</Button>
+      <Button size="sm" variant="ghost" disabled={!t} onClick={() => t && act(async () => { await del(`/api/lab/templates/${t.id}`); setPick(""); }, "已刪除範本")}>刪除</Button>
+      <span className="mx-1 h-4 w-px bg-line" />
+      {saving ? (
+        <>
+          <Input className="w-56" value={name} onChange={(e) => setName(e.target.value)} placeholder="範本名稱" />
+          <Button size="sm" variant="primary" disabled={!name.trim()} onClick={() => act(async () => { await post("/api/lab/templates", { name, params: current() }); setSaving(false); setName(""); }, "已儲存範本")}>儲存</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSaving(false)}>取消</Button>
+        </>
+      ) : <Button size="sm" variant="ghost" onClick={() => setSaving(true)}>另存為範本</Button>}
+      {t?.description && <span className="w-full text-[12px] text-ink-3">{t.description}</span>}
+      {msg && <span className={`w-full text-[12px] ${msg.ok ? "text-ink-3" : "text-bad-ink"}`}>{msg.text}</span>}
+    </div>
+  );
+}
+
+function IndustryForm({ meta, im, reload, initial, onOpen, onLoad }:
+  { meta: LabMeta; im: IndustryMeta; reload: () => void; initial?: Record<string, unknown>; onOpen?: (id: number) => void;
+    onLoad: (p: Record<string, unknown>) => void }) {
   const init = initial as Record<string, never> | undefined;
   const d = im.defaults;
   const indName = (k: string) => im.classification.industries.find((i) => i.key === k)?.name ?? k;
   const libName = (k: string) => im.metric_library.find((m) => m.key === k)?.name ?? k;
   const [industries, setIndustries] = useState<string[]>(init?.industries ?? d.industries);
-  const [strategies, setStrategies] = useState<string[]>(() => init?.strategies
-    ? (init.strategies as { strategy_id?: number; baseline?: string }[]).map((r) => (r.baseline ? `b:${r.baseline}` : `s:${r.strategy_id}`))
-    : [...d.common_strategy_ids.map((i) => `s:${i}`), ...(d.include_piotroski ? ["b:piotroski"] : [])]);
+  const [strategies, setStrategies] = useState<string[]>(() =>
+    ((init?.strategies ?? d.strategies) as { strategy_id?: number; baseline?: string }[])
+      .map((r) => (r.baseline ? `b:${r.baseline}` : `s:${r.strategy_id}`))
+      .filter((k) => k.startsWith("b:") || meta.strategies.some((x) => `s:${x.id}` === k)));  // deleted strategies drop out
+  const [mode, setMode] = useState<"default" | "unified">(init?.comparison_mode ?? (init ? "unified" : d.comparison_mode));
   const [common, setCommon] = useState<string[]>(init?.common_metrics ?? d.common_metrics);
-  const [indMetrics, setIndMetrics] = useState<Record<string, string[]>>(init?.industry_metrics ?? d.industry_metrics);
+  const [indMetrics, setIndMetrics] = useState<Record<string, string[]>>(init?.industry_metrics ?? d.industry_metrics ?? {});
   const [methods, setMethods] = useState<{ full_sample: boolean; quintiles: boolean; portfolio: boolean }>(
     init?.methods ?? { full_sample: true, quintiles: true, portfolio: true });
   const [periods, setPeriods] = useState<Period[]>(init?.periods ?? d.periods);
@@ -120,8 +167,9 @@ function IndustryForm({ meta, im, reload, initial, onOpen }:
   const [rf, setRf] = useState<number>(init?.rf_pct ?? 1.5);
   const [minSel, setMinSel] = useState<number>(init?.min_selected ?? 5);
   const ruleIds = strategies.filter((k) => k.startsWith("s:")).map((k) => Number(k.slice(2)));
-  const [condId, setCondId] = useState<number | null>(init?.conditions_strategy ?? d.common_strategy_ids[0] ?? null);
-  const condValid = condId !== null && ruleIds.includes(condId) ? condId : null;
+  const [condId, setCondId] = useState<number | null>(init?.conditions_strategy ?? d.conditions_strategy ?? null);
+  const condValid = condId !== null && meta.strategies.some((x) => x.id === condId) ? condId : null;
+  const settings = useResearchSettings();
   const [name, setName] = useState("");
   const [expId, setExpId] = useState<number | null>(null);
   const job = useLabJob();
@@ -132,17 +180,22 @@ function IndustryForm({ meta, im, reload, initial, onOpen }:
   const invalid = !industries.length || !periods.length || badPeriod || noItems || strategies.length > 8;
   const toggle = (xs: string[], x: string, on: boolean) => (on ? [...xs, x] : xs.filter((y) => y !== x));
 
+  const params = () => ({
+    industries, periods, comparison_mode: mode,
+    strategies: strategies.map((k) => (k.startsWith("b:") ? { baseline: k.slice(2) } : { strategy_id: Number(k.slice(2)) })),
+    common_metrics: common, industry_metrics: Object.fromEntries(industries.map((i) => [i, indMetrics[i] ?? []]).filter(([, v]) => v.length)),
+    methods, selection: sel.mode === "top_n" ? { mode: "top_n", top_n: sel.top_n } : { mode: "top_pct", top_pct: sel.top_pct },
+    common_sample: commonSample, capital, include_fees: fees, include_dividends: divs, rf_pct: rf,
+    conditions_strategy: condValid, min_selected: minSel,
+  });
   async function run() {
-    const id = await job.start("industry", name, {
-      industries, periods,
-      strategies: strategies.map((k) => (k.startsWith("b:") ? { baseline: k.slice(2) } : { strategy_id: Number(k.slice(2)) })),
-      common_metrics: common, industry_metrics: Object.fromEntries(industries.map((i) => [i, indMetrics[i] ?? []])),
-      methods, selection: sel.mode === "top_n" ? { mode: "top_n", top_n: sel.top_n } : { mode: "top_pct", top_pct: sel.top_pct },
-      common_sample: commonSample, capital, include_fees: fees, include_dividends: divs, rf_pct: rf,
-      conditions_strategy: condValid, min_selected: minSel,
-    });
+    const id = await job.start("industry", name, params());
     if (id) { setExpId(id); onOpen?.(id); }
   }
+  // the selection each chosen item will use (mode A: its own default; mode B: overridden where rankable)
+  const chosenSettings = settings.data ? allItems(settings.data).filter((x) =>
+    (x.kind === "rules" && strategies.includes(`s:${x.id}`)) || (x.kind === "piotroski" && strategies.includes("b:piotroski")) ||
+    (x.kind === "metric" && (common.includes(x.key) || industries.some((i) => (indMetrics[i] ?? []).includes(x.key))))) : [];
 
   const chip = (on: boolean) => `flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] ${on ? "bg-well text-ink" : "text-ink-2"}`;
   const label = "mb-1.5 text-[12px] font-medium text-ink-3";
@@ -150,6 +203,7 @@ function IndustryForm({ meta, im, reload, initial, onOpen }:
   return (
     <div className="space-y-5">
       <Card title="產業研究設定" subtitle="每個研究產業分別計算樣本、排名與分組；不同產業不混合排名。只使用真實財報與股價，缺值不當成 0。">
+        <TemplateBar current={params} onLoad={onLoad} />
         <div className="space-y-4">
           <div>
             <div className={label}>研究產業（分類版本 {im.classification.version}；已選 {industries.length} 個）</div>
@@ -190,7 +244,7 @@ function IndustryForm({ meta, im, reload, initial, onOpen }:
             })()}
           </div>
           <div>
-            <div className={label}>共同策略（每個產業都會評估；最多 8 個）</div>
+            <div className={label}>比較的策略（每個產業都會評估；最多 8 個）</div>
             <div className="flex flex-wrap gap-2">
               {[...meta.strategies.map((s) => ({ k: `s:${s.id}`, l: `${s.name}（v${s.version}）` })),
                 ...meta.baselines.filter((b) => b.kind === "piotroski" || b.key === "piotroski").map((b) => ({ k: `b:${b.key}`, l: b.name }))]
@@ -202,7 +256,7 @@ function IndustryForm({ meta, im, reload, initial, onOpen }:
             </div>
           </div>
           <div>
-            <div className={label}>共同指標（方向取自下方「指標研究設定」）</div>
+            <div className={label}>比較的財務指標（每個產業都會評估；方向與選股方式取自下方「預設研究設定」）</div>
             <div className="flex flex-wrap gap-2">
               {supported.map((m) => (
                 <label key={m.key} className={chip(common.includes(m.key))}>
@@ -213,14 +267,14 @@ function IndustryForm({ meta, im, reload, initial, onOpen }:
           </div>
           <details className="rounded-lg bg-well px-3 py-2">
             <summary className="cursor-pointer text-[13px] text-ink-2">
-              產業候選指標：{industries.map((i) => `${indName(i)} ${(indMetrics[i] ?? []).map(libName).join("、") || "（無）"}`).join("；")}
+              個別產業額外指標（選填）：{industries.filter((i) => (indMetrics[i] ?? []).length).map((i) => `${indName(i)} ${(indMetrics[i] ?? []).map(libName).join("、")}`).join("；") || "未設定"}
             </summary>
             <div className="mt-3 space-y-3">
               {industries.map((i) => (
                 <div key={i}>
                   <div className="mb-1 flex items-center gap-2 text-[12px] text-ink-3">
                     {indName(i)}
-                    <button type="button" className="underline" onClick={() => setIndMetrics({ ...indMetrics, [i]: d.industry_metrics[i] ?? [] })}>恢復預設</button>
+                    <button type="button" className="underline" onClick={() => setIndMetrics({ ...indMetrics, [i]: [] })}>清除</button>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {im.metric_library.map((m) => {
@@ -264,27 +318,55 @@ function IndustryForm({ meta, im, reload, initial, onOpen }:
             </div>
           </div>
         </div>
+        <div className="mt-4">
+          <div className={label}>比較模式</div>
+          <div className="grid gap-2 md:grid-cols-2">
+            {([["default", "A．依各策略預設設定執行", "每個策略與指標用自己的評估方向、門檻與選股方式；入選家數可能不同，比較的是完整策略的實際表現，未隔離家數差異。"],
+              ["unified", "B．統一選股條件比較", "本次實驗暫時用同一個 Top N／Top X% 取代可排名項目的選取數量（不修改預設設定）；必要條件、有效值限制與區間照舊，無法排名的項目不納入投資組合。"]] as const).map(([v, t, h]) => (
+              <label key={v} className={`flex cursor-pointer gap-2 rounded-lg px-3 py-2 text-[13px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] ${mode === v ? "bg-well" : ""}`}>
+                <input type="radio" name="cmp-mode" className="mt-1" checked={mode === v} onChange={() => setMode(v)} />
+                <span><span className="font-medium text-ink">{t}</span><span className="mt-0.5 block text-[12px] text-ink-3">{h}</span></span>
+              </label>
+            ))}
+          </div>
+          {!!chosenSettings.length && (
+            <details className="mt-2 text-[12.5px] text-ink-2">
+              <summary className="cursor-pointer text-ink-3">各項目的選股方式（{mode === "default" ? "依預設設定" : "統一比較時以實驗結果標示實際覆寫"}）</summary>
+              <ul className="mt-2 space-y-1">
+                {chosenSettings.map((x) => (
+                  <li key={x.key} className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-ink">{x.name}</span>：<span>{x.selection_label}</span><OriginBadge s={x.selection as Selection} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
         <div className="mt-4 grid gap-4 md:grid-cols-3 lg:grid-cols-4">
-          <Field label="入選方式" hint="依各產業的可評估母體分別計算">
-            <Select value={sel.mode} onChange={(e) => setSel({ ...sel, mode: e.target.value as "top_n" | "top_pct" })}>
-              <option value="top_pct">前 X%</option>
-              <option value="top_n">前 N 名</option>
-            </Select>
-          </Field>
-          {sel.mode === "top_pct" ? (
-            <Field label="前 X%（1–100）" hint="家數 = ⌈X% × 母體⌉，至少 1 家">
-              <Input type="number" min={1} max={100} value={sel.top_pct} onChange={(e) => setSel({ ...sel, top_pct: Number(e.target.value) })} />
-            </Field>
-          ) : (
-            <Field label="前 N 名"><Input type="number" min={1} max={500} value={sel.top_n} onChange={(e) => setSel({ ...sel, top_n: Number(e.target.value) })} /></Field>
+          {mode === "unified" && (
+            <>
+              <Field label="統一選股條件">
+                <Select value={sel.mode} onChange={(e) => setSel({ ...sel, mode: e.target.value as "top_n" | "top_pct" })}>
+                  <option value="top_pct">前 X%</option>
+                  <option value="top_n">前 N 名</option>
+                </Select>
+              </Field>
+              {sel.mode === "top_pct" ? (
+                <Field label="前 X%（1–100）" hint="家數 = ⌈X% × 母體⌉，至少 1 家">
+                  <Input type="number" min={1} max={100} value={sel.top_pct} onChange={(e) => setSel({ ...sel, top_pct: Number(e.target.value) })} />
+                </Field>
+              ) : (
+                <Field label="前 N 名"><Input type="number" min={1} max={500} value={sel.top_n} onChange={(e) => setSel({ ...sel, top_n: Number(e.target.value) })} /></Field>
+              )}
+            </>
           )}
           <Field label="入選家數下限" hint="少於此數只標示提醒，不補入">
             <Input type="number" min={1} max={100} value={minSel} onChange={(e) => setMinSel(Number(e.target.value))} />
           </Field>
-          <Field label="A–E 條件分析的策略" hint="需為本次勾選的規則策略">
+          <Field label="策略條件分析" hint={condValid !== null && !ruleIds.includes(condValid) ? "此策略未勾選比較：只做條件分析，不參與投資組合" : "可選任一規則策略"}>
             <Select value={condValid ?? ""} onChange={(e) => setCondId(e.target.value ? Number(e.target.value) : null)}>
               <option value="">不做條件分析</option>
-              {meta.strategies.filter((s) => ruleIds.includes(s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {meta.strategies.map((s) => <option key={s.id} value={s.id}>{s.name}（v{s.version}）</option>)}
             </Select>
           </Field>
           <Field label="初始資金（元）"><Input type="number" min={10000} step={100000} value={capital} onChange={(e) => setCapital(Number(e.target.value))} /></Field>
@@ -292,8 +374,8 @@ function IndustryForm({ meta, im, reload, initial, onOpen }:
           <div className="flex flex-col justify-end gap-1.5 pb-1 text-[13px] text-ink-2 md:col-span-2">
             <label className="flex items-center gap-2"><input type="checkbox" checked={fees} onChange={(e) => setFees(e.target.checked)} />計入手續費 0.1425% 與證交稅 0.3%</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={divs} onChange={(e) => setDivs(e.target.checked)} />計入現金與股票股利</label>
-            <label className="flex items-center gap-2" title="投資組合只從每個選股項目都可評估的同一母體選股，所有項目取相同家數；不足時不補入">
-              <input type="checkbox" checked={commonSample} onChange={(e) => setCommonSample(e.target.checked)} />投資組合使用共同有效樣本
+            <label className="flex items-center gap-2" title="只限定「每個選股項目都能評估」的企業，各項目再套用自己的選股條件；不要求企業符合其他項目的條件。統一比較時各項目取相同家數，不足不補。">
+              <input type="checkbox" checked={commonSample} onChange={(e) => setCommonSample(e.target.checked)} />投資組合使用共同可評估母體
             </label>
           </div>
         </div>
@@ -304,91 +386,35 @@ function IndustryForm({ meta, im, reload, initial, onOpen }:
         </div>
         <div className="mt-3"><JobBar job={job.job} error={job.error} onCancel={job.cancel} /></div>
       </Card>
-      <MetricLibrary im={im} onSaved={reload} indName={indName} />
+      <ResearchSettingsPanel onChanged={() => { reload(); settings.reload(); }} details={(k) => {
+        const m = im.metric_library.find((x) => x.key === k);
+        return m ? <MetricDetails m={m} indName={indName} industries={industries} /> : null;
+      }} />
       {expId && <Loader id={expId} />}
     </div>
   );
 }
 
-// ---------------------------------------------------------------- metric library (research settings)
-function MetricLibrary({ im, onSaved, indName }: { im: IndustryMeta; onSaved: () => void; indName: (k: string) => string }) {
-  const [edit, setEdit] = useState<string | null>(null);
+// ---------------------------------------------------------------- indicator details (objective definition)
+function MetricDetails({ m, indName, industries }: { m: LibMetric; indName: (k: string) => string; industries: string[] }) {
+  const lim = Array.isArray(m.limitations) ? m.limitations : m.limitations ? [m.limitations] : [];
+  const cov = Object.entries(m.availability).filter(([k]) => industries.includes(k));
   return (
-    <Card title="指標研究設定" subtitle={`預設版本 ${im.config_version}・使用者設定第 ${im.preferences.version} 版。修改會另存新版本；已完成的實驗保留當時的設定快照，不受影響。`}>
-      <DataTable rows={im.metric_library} rowKey={(m) => m.key} pageSize={50} cols={[
-        { key: "n", label: "指標", value: (m) => m.name, render: (m) => (
-          <details>
-            <summary className="cursor-pointer">{m.name}<span className="ml-1 text-xs text-ink-3">{m.category}</span></summary>
-            <div className="mt-2 max-w-xl space-y-1 text-[12px] leading-relaxed text-ink-3">
-              <div>公式：{m.formula}</div>
-              {m.valid_rule && <div>有效值規則：{m.valid_rule}</div>}
-              <div>缺值規則：{m.missing_rule}</div>
-              {m.limitations && <div>限制：{m.limitations}</div>}
-              {!!m.references.length && (
-                <div>參考：
-                  <ul className="ml-4 list-disc">
-                    {m.references.map((r) => <li key={r.id}>{r.url ? <a className="underline" href={r.url} target="_blank" rel="noreferrer">{r.title}</a> : r.title}</li>)}
-                  </ul>
-                  <div className="mt-1">參考文獻說明此指標的研究背景，不代表已證明適合該產業選股。</div>
-                </div>
-              )}
-            </div>
-          </details>
-        ) },
-        { key: "d", label: "評估方向", value: (m) => m.direction, render: (m) => m.data_status !== "supported"
-          ? <Badge tone="warn">資料尚未支援</Badge>
-          : <span className="inline-flex items-center gap-1.5">{m.direction_label}{m.range && <span className="text-xs text-ink-3">{m.range[0]}–{m.range[1]}</span>}
-              {m.custom && <Badge tone="accent">自訂</Badge>}</span> },
-        { key: "a", label: `資料覆蓋（${im.metric_library[0]?.availability_period ?? ""}）`, render: (m) => m.data_status !== "supported"
-          ? <span className="text-xs text-ink-3">{m.unsupported_reason}</span>
-          : <span className="text-xs text-ink-2">{Object.entries(m.availability).map(([k, v]) => `${indName(k)} ${v.valid}/${v.n}`).join("・")}</span> },
-        { key: "e", label: "", render: (m) => m.data_status === "supported" && (
-          <Button size="sm" variant="ghost" onClick={() => setEdit(edit === m.key ? null : m.key)}>{edit === m.key ? "收合" : "修改"}</Button>) },
-      ]} />
-      {edit && <PreferenceEditor key={edit} m={im.metric_library.find((x) => x.key === edit)!} onDone={() => { setEdit(null); onSaved(); }} />}
-    </Card>
-  );
-}
-
-function PreferenceEditor({ m, onDone }: { m: LibMetric; onDone: () => void }) {
-  const [dir, setDir] = useState(m.direction);
-  const [lo, setLo] = useState<string>(m.range ? String(m.range[0]) : "");
-  const [hi, setHi] = useState<string>(m.range ? String(m.range[1]) : "");
-  const [note, setNote] = useState(m.custom_note ?? "");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function save(restore: boolean) {
-    setBusy(true); setErr(null);
-    try {
-      await post("/api/lab/metric-preferences", restore ? { metric: m.key, direction: null, note }
-        : { metric: m.key, direction: dir, range: dir === "range" ? [Number(lo), Number(hi)] : null, note });
-      onDone();
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  }
-  const badRange = dir === "range" && (lo === "" || hi === "" || Number(lo) >= Number(hi));
-  return (
-    <div className="mt-4 rounded-lg bg-well p-4">
-      <div className="mb-3 text-[13px] font-medium">修改「{m.name}」的研究方向</div>
-      <div className="grid gap-3 md:grid-cols-4">
-        <Field label="方向">
-          <Select value={dir} onChange={(e) => setDir(e.target.value as LibMetric["direction"])}>
-            {Object.entries(DIR_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </Select>
-        </Field>
-        {dir === "range" && (
-          <>
-            <Field label="下限"><Input type="number" value={lo} onChange={(e) => setLo(e.target.value)} /></Field>
-            <Field label="上限"><Input type="number" value={hi} onChange={(e) => setHi(e.target.value)} /></Field>
-          </>
-        )}
-        <Field label="說明（可留白）" className="md:col-span-2"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="primary" loading={busy} disabled={busy || badRange} onClick={() => save(false)}>另存新版本</Button>
-        {m.custom && <Button size="sm" variant="secondary" disabled={busy} onClick={() => save(true)}>恢復預設</Button>}
-        {badRange && <span className="text-xs text-ink-3">區間需填寫上下限，且下限小於上限</span>}
-        {err && <span className="text-xs text-bad-ink">{err}</span>}
-      </div>
+    <div className="mt-2 max-w-xl space-y-1 text-[12px] leading-relaxed text-ink-3">
+      <div>公式：{m.formula}</div>
+      {m.valid_rule && <div>有效值限制：{m.valid_rule}</div>}
+      <div>缺值規則：{m.missing_rule}</div>
+      {lim.map((l) => <div key={l}>限制：{l}</div>)}
+      {m.data_status !== "supported" && <div>資料：{m.unsupported_reason}</div>}
+      {!!cov.length && <div>資料覆蓋（{m.availability_period}，已選產業）：{cov.map(([k, v]) => `${indName(k)} ${v.valid}/${v.n}`).join("・")}</div>}
+      {!!m.references.length && (
+        <div>參考：
+          <ul className="ml-4 list-disc">
+            {m.references.map((r) => <li key={r.id}>{r.url ? <a className="underline" href={r.url} target="_blank" rel="noreferrer">{r.title}</a> : r.title}</li>)}
+          </ul>
+          <div className="mt-1">參考文獻說明此指標的研究背景，不代表已證明適合任何產業選股。</div>
+        </div>
+      )}
     </div>
   );
 }
@@ -457,6 +483,7 @@ export function IndustryResult({ exp }: { exp: Experiment<IndustryData> }) {
         <ul className="mt-4 list-disc space-y-1 pl-5 text-[12.5px] text-ink-3">
           {r.periods.map((p) => <li key={p.start}>{p.start} → {p.end}：財報基準 {p.base_fy ?? "—"}、次年 {p.next_fy ?? "—"}{p.next_fy_note ? `（${p.next_fy_note}）` : ""}</li>)}
         </ul>
+        <ItemSettings r={r} />
         <details className="mt-3 text-[12.5px] text-ink-3">
           <summary className="cursor-pointer">研究限制（{r.limitations.length}）</summary>
           <ul className="mt-2 list-disc space-y-1 pl-5">{r.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
@@ -481,7 +508,7 @@ export function IndustryResult({ exp }: { exp: Experiment<IndustryData> }) {
         {!res ? <Empty>這一期沒有此產業的結果</Empty> : <IndustryDetail key={`${ind}-${pi}`} res={res} per={per} r={r} itemName={itemName} minSel={Number(exp.params.min_selected ?? 5)} />}
       </Card>
 
-      {/* 4. A–E conditions */}
+      {/* 4. strategy condition analysis */}
       {res?.conditions && <Conditions key={`${ind}-${pi}`} c={res.conditions} industry={ind} industryName={res.name} item={r.items[res.conditions.item]} />}
       <MethodNotes meta={exp.meta} />
     </div>
@@ -611,7 +638,8 @@ function IndustryDetail({ res, per, r, itemName, minSel }: { res: IndRes; per: P
             { key: "sh", label: "Sharpe", align: "right", value: (x) => x.sharpe, render: (x) => num(x.sharpe) },
             { key: "ei", label: "相對產業基準", align: "right", value: (x) => x.excess_vs_industry_pct, render: (x) => pct(x.excess_vs_industry_pct) },
             { key: "em", label: "相對大盤", align: "right", value: (x) => x.excess_vs_market_pct, render: (x) => pct(x.excess_vs_market_pct) },
-            { key: "rule", label: "規則", render: (x) => <span className="text-xs text-ink-3" title={x.ties ? `門檻值 ${x.ties.value} 有 ${x.ties.tied} 家同值，納入 ${x.ties.included} 家；${x.ties.rule}` : undefined}>{x.rule ?? x.reason}</span> },
+            { key: "rule", label: "選股規則", render: (x) => <span className="text-xs text-ink-3" title={x.ties ? `門檻值 ${x.ties.value} 有 ${x.ties.tied} 家同值，納入 ${x.ties.included} 家；${x.ties.rule}` : undefined}>
+              {x.rule ?? x.reason}{r.items[x.k]?.overridden && <span className="ml-1"><Badge tone="accent">本次覆寫</Badge></span>}</span> },
           ]} />
           <p className="mt-1 text-xs text-ink-3">
             {res.benchmark ? `${res.benchmark.label}：總報酬 ${pct(res.benchmark.total_return_pct)}・年化 ${pct(res.benchmark.annualized_pct)}・最大回撤 ${pct(res.benchmark.max_drawdown_pct)}。` : ""}
@@ -629,11 +657,41 @@ function IndustryDetail({ res, per, r, itemName, minSel }: { res: IndRes; per: P
   );
 }
 
+/** Per item: the saved default, the spec this experiment used, and why they differ (stored with the experiment). */
+function ItemSettings({ r }: { r: IndustryData }) {
+  const items = Object.values(r.items);
+  if (!items.some((x) => x.selection_default !== undefined)) {
+    return <p className="mt-3 text-[12.5px] text-ink-3">此實驗建立於「各項目獨立研究設定」之前，所有可排名項目使用同一個選股規則（見上方說明）。</p>;
+  }
+  return (
+    <details className="mt-3 text-[12.5px]" open>
+      <summary className="cursor-pointer text-ink-3">各項目的選股設定（預設 → 本次使用）</summary>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full">
+          <thead><tr className="text-left text-[12px] text-ink-3">
+            <th className="py-1 pr-3 font-medium">項目</th><th className="py-1 pr-3 font-medium">預設設定</th>
+            <th className="py-1 pr-3 font-medium">本次使用</th><th className="py-1 font-medium">說明</th></tr></thead>
+          <tbody>
+            {items.map((x) => (
+              <tr key={x.key} className="border-t border-line align-top">
+                <td className="py-1.5 pr-3 text-ink">{x.name}{x.condition_only && <span className="ml-1 text-xs text-ink-3">（僅條件分析）</span>}</td>
+                <td className="py-1.5 pr-3 text-ink-2"><span className="inline-flex flex-wrap items-center gap-1.5">{x.selection_default_label ?? "—"}<OriginBadge s={x.selection_default} /></span></td>
+                <td className="py-1.5 pr-3 text-ink-2">{x.selects ? <span className="inline-flex flex-wrap items-center gap-1.5">{x.selection_label}{x.overridden && <Badge tone="accent">本次覆寫</Badge>}</span> : <span className="text-ink-3">不參與投資組合</span>}</td>
+                <td className="py-1.5 text-ink-3">{x.override_note && x.override_note !== "與預設相同" ? x.override_note : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
 function Conditions({ c, industry, industryName, item }:
   { c: NonNullable<IndRes["conditions"]>; industry: string; industryName: string; item?: ItemPub }) {
   const [target, setTarget] = useState<Target>("roe_next");
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(`${c.name}（${industryName}研究版）`);
+  const [name, setName] = useState(`${c.name}（衍生）`);
   const [hyp, setHyp] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -643,19 +701,19 @@ function Conditions({ c, industry, industryName, item }:
     setBusy(true); setErr(null);
     try {
       const s = await post<{ id: number }>(`/api/strategies/${item.strategy_id}/derive`,
-        { name, research_industries: [industry], hypothesis: hyp, reason: `產業研究（${industryName}）條件分析`, exploratory: true });
+        { name, research_industries: [industry], hypothesis: hyp, reason: `策略條件分析（${industryName}）`, exploratory: true });
       router.push(`/strategies/${s.id}`);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   return (
-    <Card title={`條件分析：${c.name}（${industryName}）`} subtitle={c.note}
-      actions={item?.strategy_id ? <Button size="sm" variant="secondary" onClick={() => setOpen(!open)}>建立改良版策略</Button> : undefined}>
+    <Card title={`策略條件分析：${c.name}（${industryName}）`} subtitle={c.note}
+      actions={item?.strategy_id ? <Button size="sm" variant="secondary" onClick={() => setOpen(!open)}>建立衍生策略</Button> : undefined}>
       {open && (
         <div className="mb-4 rounded-lg bg-well p-4">
-          <p className="mb-3 text-[12.5px] text-ink-3">會另建一個新策略，完整複製「{c.name}」目前版本的定義並記錄來源；不會修改原策略，也不會自動調整任何門檻。建立後請在策略頁自行修改條件。</p>
+          <p className="mb-3 text-[12.5px] text-ink-3">會複製「{c.name}」目前版本的定義，另建一個衍生策略並記錄來源；不會修改原策略，也不會自動調整或最佳化任何條件。建立後請在策略頁自行修改。</p>
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="新策略名稱"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-            <Field label="研究假說（可留白）"><Input value={hyp} onChange={(e) => setHyp(e.target.value)} placeholder="例如：此產業的毛利率條件門檻應調整" /></Field>
+            <Field label="研究假說（可留白）"><Input value={hyp} onChange={(e) => setHyp(e.target.value)} placeholder="想驗證的假說（選填）" /></Field>
           </div>
           <div className="mt-3 flex items-center gap-2">
             <Button size="sm" variant="primary" loading={busy} disabled={busy || !name.trim()} onClick={derive}>建立並前往編輯</Button>

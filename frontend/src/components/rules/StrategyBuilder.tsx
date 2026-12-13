@@ -11,11 +11,10 @@ import { post, put } from "@/lib/api";
 import { useAsync, useDebounced } from "@/lib/hooks";
 import { logEvent, useMeta } from "@/lib/providers";
 import { allConditions, applyPatch, emptyDefinition, reId } from "@/lib/rules";
+import { StrategyResearchCard } from "@/components/lab/ResearchSettings";
 import type { Diagnostics, ParseResponse, RuleNode, ScreenResponse, StrategyDefinition, StrategySummary, Suggestion } from "@/lib/types";
 
 interface ChatMsg { role: "user" | "assistant"; text: string; parse?: ParseResponse; applied?: Set<string> }
-
-const RESEARCH_INDUSTRY: Record<string, string> = { semi_mfg: "半導體製造", ic_design: "IC 設計", food: "食品工業" };
 
 export function StrategyBuilder({ initial }: { initial?: StrategySummary }) {
   const router = useRouter();
@@ -99,12 +98,12 @@ export function StrategyBuilder({ initial }: { initial?: StrategySummary }) {
       <div className="thin-scroll min-w-0 px-1 py-1 xl:overflow-y-auto">
         {initial?.research?.parent_id && (
           <div className="mb-3 rounded-lg bg-well px-4 py-2.5 text-[13px] text-ink-2">
-            <span className="font-medium">研究衍生策略</span>：改良自「{initial.research.parent_name}」第 {initial.research.parent_version} 版（原策略不受影響）
-            {!!initial.research.research_industries?.length && <>・研究產業 {initial.research.research_industries.map((k) => RESEARCH_INDUSTRY[k] ?? k).join("、")}</>}
+            <span className="font-medium">衍生策略</span>：衍生自「{initial.research.parent_name}」第 {initial.research.parent_version} 版（原策略不受影響）
             {initial.research.exploratory && <>・探索性</>}
             {initial.research.hypothesis && <div className="mt-1 text-xs text-ink-3">假說：{initial.research.hypothesis}</div>}
           </div>
         )}
+        {strategyId !== null && <StrategyResearchCard key={strategyId} strategyId={strategyId} research={initial?.research} />}
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="策略名稱" className="h-9 w-64 text-[15px] font-semibold" />
           {version && <Badge tone="outline">第 {version} 版</Badge>}

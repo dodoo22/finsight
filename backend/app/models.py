@@ -226,7 +226,7 @@ class ResearchClassification(Base):
     code: Mapped[str] = mapped_column(String(16), index=True)
     name: Mapped[str] = mapped_column(String(64))
     raw_industry: Mapped[str] = mapped_column(String(32))
-    research_industry: Mapped[str | None] = mapped_column(String(16), nullable=True)  # semi_mfg | ic_design | food
+    research_industry: Mapped[str | None] = mapped_column(String(64), nullable=True)  # a key of research_industry
     status: Mapped[str] = mapped_column(String(16))  # classified | excluded | unclassified
     source: Mapped[str] = mapped_column(Text)
     source_url: Mapped[str] = mapped_column(Text, default="")
@@ -239,16 +239,31 @@ class ResearchClassification(Base):
 
 
 class MetricPreferenceVersion(Base):
-    """A researcher's ranking preferences for indicators (direction / range), saved as a new version on every
-    change. Formulas live in the indicator registry and are not stored here."""
+    """Default research settings of indicators, rule strategies and the Piotroski baseline (direction and selection
+    spec), saved as a new version on every change. Formulas live in the indicator registry and are not stored here."""
 
     __tablename__ = "metric_preference_versions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     version: Mapped[int] = mapped_column(Integer, unique=True)
-    overrides: Mapped[dict] = mapped_column(JSON, default=dict)  # metric -> {direction, range: [lo, hi], note}
+    overrides: Mapped[dict] = mapped_column(JSON, default=dict)  # key -> {direction?, selection, note}; see metric_config
     note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ResearchTemplate(Base):
+    """A saved study setup (產業研究範本): reloadable, editable and deletable. Holds only experiment settings —
+    the items' own default research settings stay with the items."""
+
+    __tablename__ = "research_templates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(32), default="industry")
+    params: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class ResearchEvent(Base):

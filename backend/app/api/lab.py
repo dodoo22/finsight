@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import time
+from typing import Literal
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -19,7 +20,7 @@ from app.indicators.dataset import Dataset
 from app.lab import (backtest, compare, conditions, export, industry, jobs, market, metric_config, metric_rank, panel, pit,
                      piotroski, quality, research_industry, weights)
 from app.lab.selection import PIOTROSKI_ID, SelectionRule
-from app.models import Experiment, Strategy
+from app.models import Experiment, ResearchTemplate, Strategy
 
 router = APIRouter(prefix="/api/lab", tags=["lab"])
 
@@ -133,12 +134,16 @@ def _default_industry_selection() -> Sel:
 
 
 class IndustryReq(BaseModel):
-    industries: list[str] = Field(default_factory=lambda: list(research_industry.ORDER), min_length=1, max_length=60)
+    industries: list[str] = Field(min_length=1, max_length=60)
     periods: list[Period] = Field(min_length=1, max_length=6)
     strategies: list[StrategyRef] = Field(default_factory=list, max_length=8)  # rule strategies and the Piotroski baseline
-    common_metrics: list[str] = Field(default_factory=lambda: list(metric_config.COMMON_METRICS), max_length=12)
-    industry_metrics: dict[str, list[str]] | None = None  # None = the default candidates of each industry
+    common_metrics: list[str] = Field(default_factory=list, max_length=20)     # indicators studied in every industry
+    industry_metrics: dict[str, list[str]] | None = None  # extra indicators of single industries (None = none)
     methods: IndustryMethods = Field(default_factory=IndustryMethods)
+    # "default" (mode A): every item uses its own saved selection settings. "unified" (mode B): `selection`
+    # (Top N / Top X %) replaces the cut-off of rankable items for this experiment only. Requests written before
+    # per-item settings existed had one rule for every item, so a missing value means "unified".
+    comparison_mode: Literal["default", "unified"] = "unified"
     selection: Sel = Field(default_factory=_default_industry_selection)
     common_sample: bool = True
     capital: float = Field(1_000_000, gt=0, le=1e11)
@@ -153,8 +158,8 @@ class IndustryReq(BaseModel):
         bad = [i for i in self.industries if not research_industry.is_key(i)]
         if bad:
             raise ValueError(f"不支援的研究產業：{bad}")
-        if self.selection.mode not in ("top_n", "top_pct"):
-            raise ValueError("產業研究的選股方式需為前 N 名（top_n）或前 X%（top_pct）")
+        if self.comparison_mode == "unified" and self.selection.mode not in ("top_n", "top_pct"):
+            raise ValueError("統一選股條件比較需為前 N 名（top_n）或前 X%（top_pct）")
         if self.selection.mode == "top_n" and not self.selection.top_n:
             raise ValueError("前 N 名需設定 N")
         if self.selection.mode == "top_pct" and not self.selection.top_pct:
@@ -314,6 +319,26 @@ def _metric_ok(m: str) -> bool:
     return m in metric_config.defaults() or any(x["key"] == m for x in metric_rank.metric_choices())
 
 
+def _unified(req: IndustryReq) -> dict | None:
+    if req.comparison_mode != "unified":
+        return None
+    m = req.selection.mode
+    return {"mode": m, m: (req.selection.top_n or 10) if m == "top_n" else (req.selection.top_pct or 20.0)}
+
+
+def _with_selection(it: industry.Item, default: dict, unified: dict | None) -> industry.Item:
+    """Record the item's saved default spec and the spec this experiment uses (mode B may change the cut-off)."""
+    it.selection_default = default
+    if it.data_status != "supported":
+        it.selection, it.override_note = None, "資料尚未支援"
+    elif unified is not None:
+        it.selection, it.override_note = metric_config.unified_override(it.kind, it.direction, default, unified)
+    else:
+        it.selection = default if default.get("mode") != "none" else None
+        it.override_note = None if it.selection else "設定為不選股：只做全樣本統計與分組分析"
+    return it
+
+
 def _industry_job(req: IndustryReq, ds: Dataset, session: Session):
     for p_ in req.periods:
         if p_.end <= p_.start:
@@ -321,19 +346,24 @@ def _industry_job(req: IndustryReq, ds: Dataset, session: Session):
     sts = []
     for ref in req.strategies:
         if ref.baseline is not None and metric_rank.is_key(ref.baseline):
-            raise HTTPException(422, "產業研究的單一指標請放在 common_metrics／industry_metrics（方向取自指標研究設定）")
+            raise HTTPException(422, "產業研究的單一指標請放在 common_metrics／industry_metrics（方向與選股方式取自研究設定）")
         sts.append(_resolve(ref, ds, session))
     snap = metric_config.snapshot(session)
-    eff = metric_config.effective(overrides=snap["overrides"])
+    ov = snap["overrides"]
+    eff = metric_config.effective(overrides=ov)
+    unified = _unified(req)
     items: dict[str, industry.Item] = {}
     for s_ in sts:
         if s_["key"] == PIOTROSKI_ID:
-            items[s_["key"]] = industry.Item(s_["key"], s_["name"], "piotroski")
+            st = metric_config.item_setting(ov, "piotroski", "piotroski")
+            items[s_["key"]] = _with_selection(industry.Item(s_["key"], s_["name"], "piotroski"), st["selection"], unified)
         else:
-            items[s_["key"]] = industry.Item(s_["key"], s_["name"], "rules", s_["definition"], strategy_id=s_.get("id"),
-                                             version=s_.get("version"))
-    ind_metrics = {i: list(metric_config.INDUSTRY_METRICS.get(i, [])) for i in req.industries} if req.industry_metrics is None \
-        else {i: list(req.industry_metrics.get(i, [])) for i in req.industries}
+            st = metric_config.item_setting(ov, f"strategy:{s_['id']}", "rules") if s_.get("id") else \
+                {"selection": metric_config.default_selection("rules")}
+            items[s_["key"]] = _with_selection(
+                industry.Item(s_["key"], s_["name"], "rules", s_["definition"], strategy_id=s_.get("id"),
+                              version=s_.get("version")), st["selection"], unified)
+    ind_metrics = {i: list((req.industry_metrics or {}).get(i, [])) for i in req.industries}
     all_metrics = list(dict.fromkeys(req.common_metrics + [m for v in ind_metrics.values() for m in v]))
     for m in all_metrics:
         if not _metric_ok(m):
@@ -341,48 +371,60 @@ def _industry_job(req: IndustryReq, ds: Dataset, session: Session):
         e_ = eff.get(m)
         if e_ is None:  # a registered indicator outside the research library: registry-based direction
             from app.indicators.registry import METRICS
-            items[f"metric:{m}"] = industry.Item(f"metric:{m}", METRICS[m].name, "metric", metric=m,
-                                                 direction=metric_rank.default_direction(m))
+            d = metric_rank.default_direction(m)
+            it = industry.Item(f"metric:{m}", METRICS[m].name, "metric", metric=m, direction=d)
+            items[it.key] = _with_selection(it, metric_config.default_selection("metric", d), unified)
         else:
-            items[f"metric:{m}"] = industry.Item(f"metric:{m}", e_["name"], "metric", metric=m, direction=e_["direction"],
-                                                 range=e_.get("range"), data_status=e_["data_status"],
-                                                 unsupported_reason=e_.get("unsupported_reason"))
+            it = industry.Item(f"metric:{m}", e_["name"], "metric", metric=m, direction=e_["direction"],
+                               data_status=e_["data_status"], unsupported_reason=e_.get("unsupported_reason"))
+            items[it.key] = _with_selection(it, e_["selection"], unified)
     per = {i: list(dict.fromkeys([s_["key"] for s_ in sts] + [f"metric:{m}" for m in req.common_metrics + ind_metrics[i]]))
            for i in req.industries}
+    cond_key = None
+    if req.conditions_strategy is not None:
+        cond_key = f"s{req.conditions_strategy}"
+        if cond_key not in items:  # any rule strategy can be analysed, whether or not it is compared
+            s_ = _resolve(StrategyRef(strategy_id=req.conditions_strategy), ds, session)
+            items[cond_key] = industry.Item(cond_key, s_["name"], "rules", s_["definition"], strategy_id=s_["id"],
+                                            version=s_["version"], condition_only=True,
+                                            override_note="只用於策略條件分析，不參與比較的投資組合")
+            sts.append(s_)
+            for i in per:
+                per[i].append(cond_key)
+        elif items[cond_key].kind != "rules":
+            raise HTTPException(422, "條件分析需為規則策略")
     if not any(per.values()):
         raise HTTPException(422, "請至少選擇一個策略或指標")
     codes = research_industry.mapping(session)
     if not any(codes.get(i) for i in req.industries):
         raise HTTPException(422, "所選研究產業都沒有已分類的企業")
-    cond_key = None
-    if req.conditions_strategy is not None:
-        cond_key = f"s{req.conditions_strategy}"
-        if cond_key not in items or items[cond_key].kind != "rules":
-            raise HTTPException(422, "條件分析的策略必須是本次研究選擇的規則策略")
-    sel = _sel(req)
     params = industry.StudyParams(industries=list(req.industries), codes=codes,
                                   periods=[(p_.start, p_.end) for p_ in req.periods], items=items, per_industry=per,
-                                  selection=sel, common_sample=req.common_sample, capital=req.capital,
+                                  unified=unified, common_sample=req.common_sample, capital=req.capital,
                                   include_fees=req.include_fees, include_dividends=req.include_dividends, rf_pct=req.rf_pct,
                                   methods=req.methods.model_dump(), conditions_item=cond_key, min_selected=req.min_selected)
     cls = research_industry.report(session)
     cls_meta = {k: v for k, v in cls.items() if k != "companies"}
     cls_meta["codes"] = {i: codes.get(i, []) for i in req.industries}
+    mode_text = ("比較模式 A：各策略與指標依自己的預設研究設定選股，入選家數可能不同。" if unified is None else
+                 f"比較模式 B：可排名的項目暫時改用統一的{'前 ' + str(unified['top_n']) + ' 名' if unified['mode'] == 'top_n' else '前 ' + format(unified['top_pct'], 'g') + '%'}"
+                 "（不修改項目的預設設定；必要條件、有效值限制與區間照舊；不能排名的項目不參與投資組合）。")
     methods = BT_METHODS + [
         "產業研究：每個研究產業分別計算樣本、排名、百分位、五分位與覆蓋率；不同產業不混合排名。",
         "全樣本有效性：各策略／指標原始值與次年 ROE、次年 ROA、後續報酬的 Spearman ρ；分別以各自有效樣本與共同有效樣本（每個評估目標分開）計算。",
-        "五分位：依原始值由低至高分組（Q1 最低），同值不拆開。", f"選股：{sel.describe()}。",
+        "五分位：依原始值由低至高分組（Q1 最低），同值不拆開。", mode_text,
+        "共同有效樣本（投資組合）：只限定「每個選股項目都能評估」的企業，各項目再套用自己的選股條件；不要求企業符合其他項目的條件。",
         "產業基準：同產業研究母體等權重買入持有（自建研究基準，非官方產業指數）；大盤為補充比較。"]
     lim = industry.LIMITATIONS + (piotroski.LIMITATIONS if any(s_["key"] == PIOTROSKI_ID for s_ in sts) else [])
 
     def fn(progress, check):
         r = industry.run(ds, params, progress, check)
         summary = {"industries": [i["name"] for i in r["industries"]], "periods": len(r["periods"]),
-                   "items": len(r["items"]), "tests": r["tests"]}
+                   "items": len(r["items"]), "tests": r["tests"], "comparison_mode": req.comparison_mode}
         meta = _meta(ds, sts, methods, lim, {
             "metric_settings": snap, "classification": cls_meta, "candidates": per,
-            "selection_rule": sel.describe(), "periods": [{"start": a.isoformat(), "end": b.isoformat()}
-                                                          for a, b in params.periods],
+            "comparison_mode": req.comparison_mode, "unified": unified, "selection_rule": mode_text,
+            "periods": [{"start": a.isoformat(), "end": b.isoformat()} for a, b in params.periods],
             "rules": r["rules"], "items": r["items"]})
         return summary, r, meta, None
     return fn
@@ -503,7 +545,7 @@ def _industry_panel(e: Experiment, format: str, base: str) -> Response:
                         headers={"Content-Disposition": f'attachment; filename="{base}-companies-long.csv"'})
     doc = [{"column": "experiment_id", "description": "實驗紀錄編號", "timing": "識別", "unit": ""}] + [
         {"column": c, "description": d, "timing": t, "unit": "%" if c in ("roe_next", "roa_next", "return_pct") else ""}
-        for c, d, t in industry.PANEL_COLUMNS]
+        for c, d, t in industry.PANEL_COLUMNS if c in pnl["columns"]]
     notes = ["長格式（long format）：每列＝一個選股期間 × 一個研究產業 × 一家企業 × 一個策略或指標；"
              "pandas 可用 pivot_table(index=[period_start, code], columns=item_key, values=value) 轉成寬格式。",
              "空白儲存格＝缺值或不適用（未填補、未補 0）；原因寫在 exclusion_reason／return_missing_reason。",
@@ -597,11 +639,6 @@ def lab_meta(ds: Dataset = Depends(dataset_dep), session: Session = Depends(sess
             "announce_rule": pit.DEADLINE_NOTE, "benchmark": {"label": market.BENCHMARK_LABEL, "cached": bench_cached}}
 
 
-def _a_e_strategy_ids(session: Session) -> list[int]:
-    rows = session.scalars(select(Strategy).where(Strategy.name.like("A–E 現金流財務評分%")).order_by(Strategy.id.desc())).all()
-    return [rows[0].id] if rows else []
-
-
 @router.get("/industry/meta")
 def industry_meta(ds: Dataset = Depends(dataset_dep), session: Session = Depends(session_dep)):
     """Research industries, the indicator library with data availability, and the study defaults."""
@@ -621,18 +658,21 @@ def industry_meta(ds: Dataset = Depends(dataset_dep), session: Session = Depends
     return {"classification": {k: v for k, v in cls.items() if k != "companies"},
             "metric_library": lib, "config_version": metric_config.CONFIG_VERSION,
             "preferences": metric_config.preference_state(session), "directions": metric_config.DIRECTIONS,
-            "defaults": {"industries": research_industry.ORDER, "common_metrics": metric_config.COMMON_METRICS,
-                         "industry_metrics": metric_config.INDUSTRY_METRICS,
-                         "common_strategy_ids": _a_e_strategy_ids(session), "include_piotroski": True,
+            "settings": _settings_state(session), "modes": metric_config.MODES, "origins": metric_config.ORIGINS,
+            # generic defaults only: a research case (industries, strategies, candidate indicators) is a template
+            "defaults": {"industries": [], "common_metrics": [], "industry_metrics": {}, "strategies": [],
+                         "comparison_mode": "default",
                          "periods": [{"start": "2023-07-01", "end": "2024-06-30"}, {"start": "2024-07-01", "end": "2025-06-30"},
                                      {"start": "2025-07-01", "end": "2026-06-30"}],
-                         "selection": {"mode": "top_pct", "top_pct": 20, "top_n": 10}},
+                         "selection": {"mode": "top_pct", "top_pct": 20, "top_n": 10}, "conditions_strategy": None},
             "limitations": industry.LIMITATIONS}
 
 
 @router.get("/industry/classification")
-def industry_classification(session: Session = Depends(session_dep)):
-    return research_industry.report(session)
+def industry_classification(summary: bool = False, session: Session = Depends(session_dep)):
+    """summary=true leaves out the per-company rows (industry list, counts and sources only)."""
+    r = research_industry.report(session)
+    return {k: v for k, v in r.items() if k != "companies"} if summary else r
 
 
 class PreferenceReq(BaseModel):
@@ -654,6 +694,95 @@ def save_metric_preference(body: PreferenceReq, session: Session = Depends(sessi
         return metric_config.save_preference(session, body.metric, body.direction, body.range, body.note)
     except ValueError as e:
         raise HTTPException(422, str(e))
+
+
+class SettingReq(BaseModel):
+    key: str = Field(min_length=1, max_length=80)  # indicator key, strategy:<id> or piotroski
+    direction: Literal["desc", "asc", "none"] | None = None
+    selection: dict | None = None
+    note: str = Field("", max_length=300)
+    reset: bool = False
+
+
+def _settings_state(session: Session) -> dict:
+    ov = metric_config.overrides_of(session)
+    sts = session.scalars(select(Strategy).order_by(Strategy.id)).all()
+    return {**metric_config.preference_state(session),
+            "strategies": [{**metric_config.item_setting(ov, f"strategy:{s_.id}", "rules"), "id": s_.id, "name": s_.name,
+                            "version": s_.version} for s_ in sts],
+            "piotroski": {**metric_config.item_setting(ov, "piotroski", "piotroski"), "name": PIOTROSKI_NAME},
+            "metrics": list(metric_config.effective(overrides=ov).values())}
+
+
+@router.get("/research-settings")
+def research_settings(session: Session = Depends(session_dep)):
+    """Default research settings of every strategy, the Piotroski baseline and every indicator (with versions)."""
+    return {**_settings_state(session), "modes": metric_config.MODES, "origins": metric_config.ORIGINS,
+            "directions": metric_config.DIRECTIONS, "history": metric_config.history(session)}
+
+
+@router.post("/research-settings")
+def save_research_setting(body: SettingReq, session: Session = Depends(session_dep)):
+    """Saved as a new settings version; experiments already run keep the settings they recorded."""
+    if body.key.startswith("strategy:"):
+        sid = body.key.split(":", 1)[1]
+        if not sid.isdigit() or session.get(Strategy, int(sid)) is None:
+            raise HTTPException(404, "找不到策略")
+    try:
+        metric_config.save_setting(session, body.key, body.direction, body.selection, body.note, body.reset)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return _settings_state(session)
+
+
+class TemplateBody(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field("", max_length=2000)
+    params: dict
+
+
+def _template_out(t) -> dict:
+    return {"id": t.id, "name": t.name, "description": t.description, "kind": t.kind, "params": t.params,
+            "created_at": t.created_at.isoformat(), "updated_at": t.updated_at.isoformat() if t.updated_at else None}
+
+
+def _check_template(params: dict) -> dict:
+    try:
+        return IndustryReq.model_validate(params).model_dump(mode="json")
+    except Exception as e:
+        raise HTTPException(422, f"範本設定不完整或格式錯誤：{e}")
+
+
+@router.get("/templates")
+def list_templates(session: Session = Depends(session_dep)):
+    return [_template_out(t) for t in session.scalars(select(ResearchTemplate).order_by(ResearchTemplate.id)).all()]
+
+
+@router.post("/templates", status_code=201)
+def create_template(body: TemplateBody, session: Session = Depends(session_dep)):
+    t = ResearchTemplate(name=body.name.strip(), description=body.description, kind="industry",
+                         params=_check_template(body.params))
+    session.add(t)
+    session.commit()
+    return _template_out(t)
+
+
+@router.put("/templates/{tid}")
+def update_template(tid: int, body: TemplateBody, session: Session = Depends(session_dep)):
+    t = session.get(ResearchTemplate, tid)
+    if t is None:
+        raise HTTPException(404, "找不到範本")
+    t.name, t.description, t.params = body.name.strip(), body.description, _check_template(body.params)
+    session.commit()
+    return _template_out(t)
+
+
+@router.delete("/templates/{tid}", status_code=204)
+def delete_template(tid: int, session: Session = Depends(session_dep)):
+    t = session.get(ResearchTemplate, tid)
+    if t is not None:
+        session.delete(t)
+        session.commit()
 
 
 @router.get("/quality")

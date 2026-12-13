@@ -51,7 +51,6 @@ INDUSTRIES = {
     "food": {"name": "食品工業", "raw": "食品工業",
              "definition": "證交所／櫃買中心官方產業別「食品工業」（FinMind TaiwanStockInfo）。"},
 }
-ORDER = ["semi_mfg", "ic_design", "food"]  # the default selection of a study
 FIXED_ORDER = ["semi_mfg", "ic_design", "semi_pkg", "food"]
 BROAD = {"其他", "其他電子業"}  # official catch-all categories: very heterogeneous
 

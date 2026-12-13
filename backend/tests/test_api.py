@@ -1,5 +1,9 @@
 """End-to-end API flow on a fresh temporary database seeded with the simulated dataset."""
 
+import csv
+import io
+import math
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -266,7 +270,10 @@ def test_industry_meta_preferences_and_study_flow(client):
     lib = {x["key"]: x for x in m["metric_library"]}
     assert lib["debt_ratio"]["direction"] == "none" and lib["pe"]["direction"] == "asc"
     assert lib["rd_ratio"]["data_status"] == "unsupported"
-    assert m["defaults"]["industries"] == ["semi_mfg", "ic_design", "food"]
+    # generic defaults: no research case (industries, strategies, indicators) is built in
+    assert m["defaults"]["industries"] == [] and m["defaults"]["strategies"] == []
+    assert m["defaults"]["common_metrics"] == [] and m["defaults"]["comparison_mode"] == "default"
+    assert "common_strategy_ids" not in m["defaults"]
     # preferences: every change is a new version; restoring the default is a new version too
     v0 = client.get("/api/lab/metric-preferences").json()["version"]
     assert client.post("/api/lab/metric-preferences", json={"metric": "debt_ratio", "direction": "range",
@@ -311,7 +318,8 @@ def test_industry_meta_preferences_and_study_flow(client):
         eid = j["experiment_id"]
         e = client.get(f"/api/lab/experiments/{eid}").json()
         assert e["kind"] == "industry" and "panel" not in e["result"]
-        assert e["meta"]["metric_settings"]["config_version"] == "metric-defaults-2026-12-13.1"
+        assert e["meta"]["metric_settings"]["config_version"] == "research-defaults-2026-12-13.2"
+        assert e["meta"]["comparison_mode"] == "unified"          # params without a mode keep the old behaviour
         assert e["meta"]["classification"]["version"].startswith("industry-v2")
         assert set(e["tables"]) >= {"matrix", "effectiveness", "quintiles", "portfolio", "conditions", "coverage"}
         long = client.get(f"/api/lab/experiments/{eid}/export", params={"format": "panel"})
@@ -322,6 +330,99 @@ def test_industry_meta_preferences_and_study_flow(client):
         assert q.status_code == 200 and not q.text.startswith("﻿")
         assert "產業 × 策略矩陣" in client.get(f"/api/lab/experiments/{eid}/export", params={"format": "md"}).text
         client.delete(f"/api/lab/experiments/{eid}")
+
+        # a new rule strategy that has nothing to do with A–E: settings, mode A / B, condition analysis
+        sid = client.post("/api/strategies", json={"name": "通用測試策略", "description": "", "definition": DEF}).json()["id"]
+        st = client.get("/api/lab/research-settings").json()
+        mine = next(x for x in st["strategies"] if x["id"] == sid)
+        assert mine["selection"]["mode"] == "full" and mine["selection"]["origin"] == "strategy"
+        assert st["piotroski"]["selection"] == {**st["piotroski"]["selection"], "mode": "threshold", "threshold": 8}
+        bad3 = client.post("/api/lab/research-settings", json={"key": "piotroski", "selection": {"mode": "pass"}})
+        assert bad3.status_code == 422
+        v_before = st["version"]
+        roic0 = next(x for x in st["metrics"] if x["key"] == "roic")["selection"]
+        cap0 = next(x for x in st["metrics"] if x["key"] == "capex_to_revenue")["selection"]
+        assert roic0["mode"] == "top_pct" and roic0["top_pct"] == 20 and roic0["origin"] == "system"
+        assert cap0["mode"] == "none"
+        # the custom strategy's own default: Top 10 (saved, versioned)
+        st2 = client.post("/api/lab/research-settings", json={"key": f"strategy:{sid}", "selection": {
+            "mode": "top_n", "top_n": 10}}).json()
+        assert st2["version"] == v_before + 1
+        assert next(x for x in st2["strategies"] if x["id"] == sid)["selection"]["top_n"] == 10
+        base = {"periods": period, "industries": study_inds, "common_metrics": ["roic", "capex_to_revenue"],
+                "strategies": [{"strategy_id": sid}, {"baseline": "piotroski"}], "conditions_strategy": sid,
+                "common_sample": False}
+        runs = {}
+        for mode in ("default", "unified"):
+            r = client.post("/api/lab/experiments", json={"kind": "industry", "params": {
+                **base, "comparison_mode": mode, "selection": {"mode": "top_n", "top_n": 3}}})
+            assert r.status_code == 202, r.text
+            j = jobs.wait(r.json()["job_id"], timeout=60)
+            assert j["status"] == "done", j.get("error")
+            runs[mode] = client.get(f"/api/lab/experiments/{j['experiment_id']}").json()
+        a, b = runs["default"]["result"]["items"], runs["unified"]["result"]["items"]
+        sk = f"s{sid}"
+        # mode A: four items in one experiment, each with its own rule
+        assert a["piotroski"]["selection"]["mode"] == "threshold" and a["piotroski"]["selection"]["threshold"] == 8
+        assert a["metric:roic"]["selection"]["mode"] == "top_pct" and a["metric:roic"]["selection"]["top_pct"] == 20
+        assert a[sk]["selection"]["mode"] == "top_n" and a[sk]["selection"]["top_n"] == 10
+        assert a["metric:capex_to_revenue"]["selects"] is False
+        assert not any(a[k]["overridden"] for k in (sk, "piotroski", "metric:roic", "metric:capex_to_revenue"))
+
+        for per in runs["default"]["result"]["periods"]:
+            for ind in per["industries"].values():
+                its = ind["items"]
+                pr, rc, sp = its["piotroski"].get("portfolio"), its["metric:roic"].get("portfolio"), its[sk].get("portfolio")
+                assert its["metric:capex_to_revenue"]["portfolio"]["status"] == "no_selection_rule"
+                cap = its["metric:capex_to_revenue"]
+                if cap["status"] == "ok":                       # statistics still run for a no-selection metric
+                    assert "own" in cap and "quintiles" in cap
+                if rc and rc.get("pool"):
+                    assert rc["selected"] == min(rc["pool"], max(1, math.ceil(rc["pool"] * 0.2)))
+                    assert rc["target"] == max(1, math.ceil(rc["pool"] * 0.2))
+                if sp and sp.get("pool"):
+                    assert sp["target"] == 10 and sp["selected"] == min(10, sp["pool"])
+                if pr and pr.get("pool"):
+                    assert pr["target"] is None and pr["selected"] <= pr["pool"]
+        # per-company evidence from the long panel: every chosen Piotroski company has F >= 8
+        panel = list(csv.DictReader(io.StringIO(client.get(
+            f"/api/lab/experiments/{runs['default']['id']}/export", params={"format": "panel"}).text)))
+        pio = [r for r in panel if r["item_key"] == "piotroski"]
+        assert pio and all(float(r["value"]) >= 8 for r in pio if r["selected"] in ("1", "True", "true"))
+        assert all(float(r["value"]) < 8 for r in pio if r["selected"] in ("0", "False", "false") and r["value"])
+        assert all(r["selected"] == "" for r in panel if r["item_key"] == "metric:capex_to_revenue")
+        # mode B: unified Top 3 overrides the rankable items only; defaults recorded, not changed
+        for k in (sk, "piotroski", "metric:roic"):
+            assert b[k]["selection"]["mode"] == "top_n" and b[k]["selection"]["top_n"] == 3 and b[k]["overridden"]
+        assert b["metric:roic"]["selection_default"]["top_pct"] == 20 and b[sk]["selection_default"]["top_n"] == 10
+        assert b["metric:capex_to_revenue"]["selects"] is False
+        for per in runs["unified"]["result"]["periods"]:
+            for ind in per["industries"].values():
+                for k in (sk, "piotroski", "metric:roic"):
+                    pf = ind["items"][k].get("portfolio")
+                    if pf and pf.get("pool"):
+                        assert pf["target"] == 3 and pf["selected"] == min(3, pf["pool"])
+        # the unified run did not change the saved settings
+        after = client.get("/api/lab/research-settings").json()
+        assert after["version"] == st2["version"]
+        assert next(x for x in after["strategies"] if x["id"] == sid)["selection"]["top_n"] == 10
+        assert next(x for x in after["metrics"] if x["key"] == "roic")["selection"] == roic0
+        assert after["piotroski"]["selection"]["threshold"] == 8
+        # condition analysis on an arbitrary rule strategy, recorded by item key, never by name
+        assert runs["default"]["meta"]["comparison_mode"] == "default"
+        # templates: saved, reloaded, edited, deleted; a study works without any template
+        tp = client.post("/api/lab/templates", json={"name": "測試範本", "params": {**base, "comparison_mode": "default"}})
+        assert tp.status_code == 201, tp.text
+        tid = tp.json()["id"]
+        assert any(t["id"] == tid for t in client.get("/api/lab/templates").json())
+        assert client.put(f"/api/lab/templates/{tid}", json={"name": "改名", "params": {**base, "industries": [have[0]]}}
+                          ).json()["params"]["industries"] == [have[0]]
+        assert client.post("/api/lab/templates", json={"name": "壞範本", "params": {"industries": []}}).status_code == 422
+        client.delete(f"/api/lab/templates/{tid}")
+        assert all(t["id"] != tid for t in client.get("/api/lab/templates").json())
+        reset = client.post("/api/lab/research-settings", json={"key": f"strategy:{sid}", "reset": True}).json()
+        assert next(x for x in reset["strategies"] if x["id"] == sid)["selection"]["mode"] == "full"
+        assert reset["version"] == st2["version"] + 1
     finally:
         client.put("/api/data/source", json={"source": "simulated"})
 
@@ -329,12 +430,14 @@ def test_industry_meta_preferences_and_study_flow(client):
 def test_derive_strategy_keeps_parent_reference_and_definition(client):
     base = client.post("/api/strategies", json={"name": "原始", "description": "d", "definition": DEF}).json()
     r = client.post(f"/api/strategies/{base['id']}/derive", json={
-        "name": "原始－食品工業改良版", "research_industries": ["food"], "hypothesis": "假設", "reason": "原因"})
+        "name": "原始－衍生版", "research_industries": ["food"], "hypothesis": "假設", "reason": "原因"})
     assert r.status_code == 201
     d = r.json()
     assert d["research"]["parent_id"] == base["id"] and d["research"]["parent_version"] == 1
     assert d["research"]["exploratory"] is True and d["definition"] == base["definition"]
+    assert d["research"]["research_industry_names"] == ["食品工業"] and "衍生自" in d["research"]["source"]
     assert client.get(f"/api/strategies/{base['id']}").json()["research"] is None      # original untouched
     assert client.post(f"/api/strategies/{base['id']}/derive", json={"name": "x", "research_industries": ["bank"]}).status_code == 422
-    u = client.put(f"/api/strategies/{d['id']}/research", json={"reason": "新原因"}).json()
+    u = client.put(f"/api/strategies/{d['id']}/research", json={"reason": "新原因", "source": "自己的假設"}).json()
     assert u["research"]["reason"] == "新原因" and u["research"]["hypothesis"] == "假設"
+    assert u["research"]["source"] == "自己的假設"

@@ -80,24 +80,32 @@ def derive(session: Session, s: Strategy, name: str, research_industries: list[s
            exploratory: bool) -> Strategy:
     """A copy of the current version of `s` that remembers where it came from. The definition is copied unchanged:
     any threshold or condition change is made by the researcher afterwards, never generated here."""
+    from app.lab.research_industry import info as industry_info
     new = create(session, name, s.description, s.definition, "custom",
-                 change_note=f"改良自「{s.name}」第 {s.version} 版（定義相同，尚未修改）")
+                 change_note=f"衍生自「{s.name}」第 {s.version} 版（定義相同，尚未修改）")
     new.research = {"parent_id": s.id, "parent_name": s.name, "parent_version": s.version,
-                    "research_industries": research_industries, "hypothesis": hypothesis, "reason": reason,
-                    "exploratory": exploratory, "created_from": "industry_study" if exploratory else "manual"}
+                    "research_industries": research_industries,
+                    "research_industry_names": [industry_info(k)["name"] for k in research_industries],
+                    "hypothesis": hypothesis, "reason": reason, "source": f"衍生自「{s.name}」第 {s.version} 版",
+                    "exploratory": exploratory, "created_from": "derived"}
     session.commit()
     return new
 
 
 def set_research_note(session: Session, s: Strategy, hypothesis: str | None, reason: str | None,
-                      research_industries: list[str] | None) -> Strategy:
+                      research_industries: list[str] | None, source: str | None = None) -> Strategy:
+    """Research notes of a strategy (source, rationale, applicable industries). The definition is not touched."""
+    from app.lab.research_industry import info as industry_info
     r = dict(s.research or {})
+    if source is not None:
+        r["source"] = source
     if hypothesis is not None:
         r["hypothesis"] = hypothesis
     if reason is not None:
         r["reason"] = reason
     if research_industries is not None:
         r["research_industries"] = research_industries
+        r["research_industry_names"] = [industry_info(k)["name"] for k in research_industries]
     s.research = r
     session.commit()
     return s

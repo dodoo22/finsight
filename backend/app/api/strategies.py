@@ -80,16 +80,17 @@ def duplicate_strategy(sid: int, session: Session = Depends(session_dep)):
 
 class DeriveBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    research_industries: list[str] = Field(default_factory=list, max_length=3)
+    research_industries: list[str] = Field(default_factory=list, max_length=60)
     hypothesis: str = Field("", max_length=2000)
     reason: str = Field("", max_length=2000)
     exploratory: bool = True
 
 
 class ResearchNoteBody(BaseModel):
+    source: str | None = Field(None, max_length=500)
     hypothesis: str | None = Field(None, max_length=2000)
     reason: str | None = Field(None, max_length=2000)
-    research_industries: list[str] | None = Field(None, max_length=3)
+    research_industries: list[str] | None = Field(None, max_length=60)
 
 
 def _check_industries(keys: list[str] | None) -> None:
@@ -101,7 +102,7 @@ def _check_industries(keys: list[str] | None) -> None:
 
 @router.post("/strategies/{sid}/derive", status_code=201)
 def derive_strategy(sid: int, body: DeriveBody, session: Session = Depends(session_dep)):
-    """Create an improved version as a new strategy that keeps a reference to the original (copied unchanged)."""
+    """Create a derived strategy (a copy of the current version) that keeps a reference to the original."""
     _check_industries(body.research_industries)
     s = service.derive(session, _get(session, sid), body.name, body.research_industries, body.hypothesis, body.reason,
                        body.exploratory)
@@ -113,7 +114,7 @@ def update_research_note(sid: int, body: ResearchNoteBody, session: Session = De
     _check_industries(body.research_industries)
     s = _get(session, sid)
     return service.strategy_public(service.set_research_note(session, s, body.hypothesis, body.reason,
-                                                             body.research_industries))
+                                                             body.research_industries, body.source))
 
 
 @router.get("/strategies/{sid}/versions")

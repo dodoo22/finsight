@@ -404,7 +404,7 @@ const TABLE_LABEL: Record<string, string> = {
   selected: "入選企業", summary: "各期摘要", population: "評分與報酬", strategies: "策略比較", variants: "條件變體",
   base_ranking: "原始排名", monte_carlo: "蒙地卡羅", one_at_a_time: "單一權重調整", companies: "企業", artificial: "人為缺失",
   matrix: "產業策略比較矩陣", effectiveness: "全樣本有效性", quintiles: "五分位分析", portfolio: "投資組合（各年度）",
-  conditions: "A–E 條件分析", coverage: "資料覆蓋率",
+  conditions: "策略條件分析", coverage: "資料覆蓋率",
 };
 
 export function ResultHeader({ exp, children }: { exp: Experiment; children?: ReactNode }) {

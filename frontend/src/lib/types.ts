@@ -117,7 +117,8 @@ export interface StrategySummary {
   /** provenance of a strategy derived from a research study (the original strategy is never modified) */
   research?: {
     parent_id?: number; parent_name?: string; parent_version?: number; research_industries?: string[];
-    hypothesis?: string; reason?: string; exploratory?: boolean; created_from?: string;
+    research_industry_names?: string[]; hypothesis?: string; reason?: string; source?: string; exploratory?: boolean;
+    created_from?: string;
   } | null;
 }
 export interface ParseResponse {
