@@ -32,14 +32,16 @@ function Box({ title, lines }: { title: string; lines: { label: string; value: s
 }
 
 /** Several lines over a shared x (dates or numeric settings). Values null = gap. One line is drawn in sapphire with a soft wash. */
-export function Lines({ rows, x, series, yFmt, xFmt = (v) => String(v), height = 280, zero, reversed, dots }:
-  { rows: Record<string, string | number | null>[]; x: string; series: { key: string; label: string }[];
-    yFmt: (v: number) => string; xFmt?: (v: string | number) => string; height?: number; zero?: boolean; reversed?: boolean; dots?: boolean }) {
+export function Lines({ rows, x, series, yFmt, xFmt = (v) => String(v), height = 280, zero, reversed, dots, colors: fixed }:
+  { rows: Record<string, string | number | null>[]; x: string; series: { key: string; label: string; dashed?: boolean }[];
+    yFmt: (v: number) => string; xFmt?: (v: string | number) => string; height?: number; zero?: boolean; reversed?: boolean; dots?: boolean;
+    /** colour per series when entities must keep their colour while others are toggled (colour follows the entity) */
+    colors?: string[] }) {
   const c = useChartTheme();
   const s1 = useSapphire();
   const wash = `wash-${useId().replace(/:/g, "")}`;
-  const single = series.length === 1;
-  const colors = single ? [s1.deep] : series.map((_, i) => c.series[i % c.series.length]);
+  const single = series.length === 1 && !fixed;
+  const colors = fixed ?? (single ? [s1.deep] : series.map((_, i) => c.series[i % c.series.length]));
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}>
@@ -64,7 +66,7 @@ export function Lines({ rows, x, series, yFmt, xFmt = (v) => String(v), height =
         {single && !reversed && <Area type="monotone" dataKey={series[0].key} fill={`url(#${wash})`} stroke="none" baseValue="dataMin"
           connectNulls={false} legendType="none" tooltipType="none" isAnimationActive={rows.length < 400} />}
         {series.map((s, i) => (
-          <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={colors[i]} strokeWidth={2.25}
+          <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={colors[i]} strokeWidth={2.25} strokeDasharray={s.dashed ? "5 4" : undefined}
             dot={dots ? { r: 4, strokeWidth: 2, stroke: colors[i], fill: c.dot } : false}
             activeDot={{ r: 5, strokeWidth: 2, stroke: c.dot, fill: colors[i] }} connectNulls={false} isAnimationActive={rows.length < 400} />
         ))}
@@ -224,5 +226,117 @@ export function Heatmap({ labels, matrix, height }: { labels: string[]; matrix: 
           transform={`rotate(-35 ${left + j * cell + cell / 2} ${top + n * cell + 14})`}>{l.length > 10 ? `${l.slice(0, 9)}…` : l}</text>
       ))}
     </svg>
+  );
+}
+
+/** Signed values per category as horizontal bars around zero (correlations, returns). Positive = sapphire,
+ *  negative = the second series hue; `weak` bars (e.g. not significant) are drawn faint. Every bar carries its value. */
+export function SignedBars({ rows, fmt, height, domain, valueLabel, onPick, refLine }:
+  { rows: { name: string; value: number | null; weak?: boolean; mark?: string; detail?: string[]; key?: string }[];
+    fmt: (v: number) => string; height?: number; domain?: [number, number]; valueLabel: string;
+    onPick?: (key: string) => void; refLine?: { value: number; label: string } }) {
+  const c = useChartTheme();
+  const s1 = useSapphire();
+  const neg = c.negative;
+  const data = rows.filter((r) => r.value !== null);
+  const m = Math.max(1e-9, ...data.map((r) => Math.abs(r.value as number)), refLine ? Math.abs(refLine.value) : 0);
+  const dom = domain ?? [-m * 1.15, m * 1.15];
+  return (
+    <ResponsiveContainer width="100%" height={height ?? Math.max(120, data.length * 30 + 30)}>
+      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 70, bottom: 0, left: 8 }} barCategoryGap="28%">
+        <CartesianGrid stroke={s1.grid} strokeDasharray="3 4" horizontal={false} />
+        <XAxis type="number" domain={dom} tick={c.tick} tickLine={false} axisLine={false} tickFormatter={fmt} />
+        <YAxis type="category" dataKey="name" tick={c.tick} tickLine={false} axisLine={false} width={190} interval={0}
+          tickFormatter={(v: string) => (v.length > 16 ? `${v.slice(0, 15)}…` : v)} />
+        <ReferenceLine x={0} stroke={c.axis} />
+        {refLine && <ReferenceLine x={refLine.value} stroke={c.ink2} strokeDasharray="4 4"
+          label={{ value: refLine.label, position: "top", fill: c.ink2, fontSize: 11 }} />}
+        <Tooltip cursor={{ fill: s1.cursor, stroke: "none" }} content={({ active, payload }) => active && payload?.length ? (
+          <Box title={String(payload[0].payload.name)} lines={[
+            { label: valueLabel, value: fmt(Number(payload[0].value)) },
+            ...((payload[0].payload.detail as string[] | undefined) ?? []).map((d) => ({ label: d.split("：")[0], value: d.split("：").slice(1).join("：") })),
+          ]} />
+        ) : null} />
+        <Bar dataKey="value" name={valueLabel} radius={6} maxBarSize={14} isAnimationActive={false}
+          onClick={(d: { payload?: { key?: string } }) => d.payload?.key && onPick?.(d.payload.key)} style={{ cursor: onPick ? "pointer" : undefined }}>
+          {data.map((r, i) => <Cell key={i} fill={(r.value as number) >= 0 ? s1.deep : neg} fillOpacity={r.weak ? 0.3 : 0.9} />)}
+          <LabelList dataKey="value" content={(p) => {
+            const q = p as LabelProps & { index?: number };
+            const v = Number(q.value), r = data[q.index ?? 0];
+            const x = Number(q.x) + (v >= 0 ? Number(q.width) + 6 : Number(q.width) - 6);
+            return <text x={x} y={Number(q.y) + Number(q.height) / 2 + 4} fontSize={11} fill={c.ink2} textAnchor={v >= 0 ? "start" : "end"}>
+              {fmt(v)}{r?.mark ? ` ${r.mark}` : ""}</text>;
+          }} />
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+/** Rows × columns of signed values (e.g. correlation per item and industry). Two hues around a neutral 0; every cell is
+ *  labelled; null cells show their own text (not applicable, too few companies). */
+export function DivergingHeatmap({ rows, cols, value, text, fmt, max = 1, onPick, title }:
+  { rows: { key: string; label: string }[]; cols: { key: string; label: string }[];
+    value: (r: string, c: string) => number | null; text?: (r: string, c: string) => string | null;
+    fmt: (v: number) => string; max?: number; onPick?: (row: string, col: string) => void; title?: (r: string, c: string) => string }) {
+  const c = useChartTheme();
+  const s1 = useSapphire();
+  const neg = c.negative;
+  return (
+    <div className="overflow-x-auto">
+      <table className="border-separate border-spacing-1 text-[12px]">
+        <thead>
+          <tr>
+            <th />
+            {cols.map((k) => <th key={k.key} className="min-w-[92px] px-1 pb-1 text-center font-medium text-ink-3">{k.label}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <th className="max-w-[220px] truncate pr-2 text-right font-normal text-ink-2" title={r.label}>{r.label}</th>
+              {cols.map((k) => {
+                const v = value(r.key, k.key);
+                const t = v === null ? Math.min(1, 0) : Math.min(1, Math.abs(v) / max);
+                const bg = v === null ? undefined : v >= 0 ? s1.deep : neg;
+                return (
+                  <td key={k.key} className="p-0">
+                    <button type="button" onClick={() => onPick?.(r.key, k.key)} title={title?.(r.key, k.key)}
+                      className={`tabular h-8 w-full rounded-md px-2 text-center ${v === null ? "bg-well text-ink-3" : ""} ${onPick ? "cursor-pointer hover:ring-2 hover:ring-accent" : "cursor-default"}`}
+                      style={v === null ? undefined : { background: `color-mix(in srgb, ${bg} ${Math.round(10 + 75 * t)}%, transparent)`, color: t > 0.6 ? "#ffffff" : "var(--color-ink)" }}>
+                      {v === null ? (text?.(r.key, k.key) ?? "—") : fmt(v)}
+                    </button>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Share of pass / fail / missing per row as one 100 % bar; each segment has its label in the legend and tooltip. */
+export function ShareBars({ rows }: { rows: { key: string; label: string; parts: { label: string; value: number | null; tone: "good" | "bad" | "warn" }[] }[] }) {
+  const tone = { good: "bg-good", bad: "bg-bad", warn: "bg-warn" } as const;
+  const legend = rows[0]?.parts ?? [];
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap gap-3 text-[11.5px] text-ink-2">
+        {legend.map((p) => <span key={p.label} className="inline-flex items-center gap-1.5"><span className={`inline-block h-2 w-2 rounded-full ${tone[p.tone]}`} />{p.label}</span>)}
+      </div>
+      {rows.map((r) => (
+        <div key={r.key} className="grid grid-cols-[minmax(0,220px)_1fr] items-center gap-3 text-[12px]">
+          <span className="truncate text-right text-ink-2" title={r.label}>{r.label}</span>
+          <div className="flex h-4 overflow-hidden rounded-full bg-well">
+            {r.parts.map((p) => p.value ? (
+              <div key={p.label} className={`${tone[p.tone]} h-full border-r-2 border-[var(--color-glass-2,white)] last:border-r-0`} style={{ width: `${p.value * 100}%` }}
+                title={`${r.label}｜${p.label} ${(p.value * 100).toFixed(1)}%`} />
+            ) : null)}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

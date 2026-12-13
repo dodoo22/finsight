@@ -213,10 +213,12 @@ function SelectionMatrix({ base, period, industry, onItem }:
 }
 
 // ---------------------------------------------------------------- card body: shared filters + two views
-export function IndustrySelection({ expId, periods, industries, items, perIndustry, target, onTarget }: {
+export function IndustrySelection({ expId, periods, industries, items, perIndustry, target, onTarget, sharedPlace }: {
   expId: number; periods: { start: string; end: string }[]; industries: { key: string; name: string }[];
   items: Record<string, { name: string; condition_only?: boolean }>; perIndustry: Record<string, string[]>;
   target: SelectionTarget; onTarget: (t: SelectionTarget) => void;
+  /** period and industry are chosen by the page's shared filter bar */
+  sharedPlace?: boolean;
 }) {
   const base = `/api/lab/experiments/${expId}/industry`;
   const keys = Object.keys(items).filter((k) => !items[k].condition_only);
@@ -225,12 +227,14 @@ export function IndustrySelection({ expId, periods, industries, items, perIndust
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Select className="w-60" value={target.period} onChange={(e) => set({ period: e.target.value })}>
-          {periods.map((p) => <option key={p.start} value={p.start}>{p.start} → {p.end}</option>)}
-        </Select>
-        <Select className="w-52" value={target.industry} onChange={(e) => set({ industry: e.target.value })}>
-          {industries.map((i) => <option key={i.key} value={i.key}>{i.name}</option>)}
-        </Select>
+        {!sharedPlace && <>
+          <Select className="w-60" value={target.period} onChange={(e) => set({ period: e.target.value })}>
+            {periods.map((p) => <option key={p.start} value={p.start}>{p.start} → {p.end}</option>)}
+          </Select>
+          <Select className="w-52" value={target.industry} onChange={(e) => set({ industry: e.target.value })}>
+            {industries.map((i) => <option key={i.key} value={i.key}>{i.name}</option>)}
+          </Select>
+        </>}
         {view === "list" && (
           <Select className="w-64" value={target.item} onChange={(e) => set({ item: e.target.value })}>
             {keys.map((k) => (

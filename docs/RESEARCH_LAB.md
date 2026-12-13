@@ -2,16 +2,25 @@
 
 用歷史資料檢驗使用者自己的策略。所有數字由後端程式（`backend/app/lab/`）計算，LLM 不參與任何數值；只使用 FinMind 真實資料（模擬資料一律回 409）。
 
-前端：`/lab`（`frontend/src/components/views/LabView.tsx`、`src/components/lab/*`）。每個分頁都是「參數設定 → 執行（背景工作，可看進度、可取消）→ 總覽 → 圖表與明細」。
+前端：`/lab`（`frontend/src/components/views/LabView.tsx`、`src/components/lab/*`）依使用者要做的事分成五個入口；設定好後執行（背景工作，可看進度、可取消），完成後自動開啟獨立的結果頁 `/lab/experiments/{id}`（`views/ExperimentPage.tsx`）。
 
-| 分頁 | 後端模組 | 實驗類型（`kind`） |
-|---|---|---|
-| 歷史策略驗證 | `lab/backtest.py` | `backtest` |
-| 多策略比較 | `lab/compare.py` | `compare` |
-| 條件影響分析 | `lab/conditions.py` | `conditions` |
-| 權重敏感度分析 | `lab/weights.py` | `weights` |
-| 資料品質（含缺失資料處理實驗） | `lab/quality.py` | `missing` |
-| 實驗紀錄 | `api/lab.py`、`lab/export.py` | — |
+| 入口（`?tab=`） | 內容 | 後端模組 | 實驗類型（`kind`） |
+|---|---|---|---|
+| 驗證單一策略（`validate`） | 歷史策略驗證 | `lab/backtest.py` | `backtest` |
+| 比較多個策略（`compare`） | 多策略比較（含單一指標、Piotroski 基準） | `lab/compare.py` | `compare` |
+| 探索產業差異（`industry`） | 產業研究，三步驟：研究對象 → 實驗設定 → 確認執行 | `lab/industry*.py` | `industry` |
+| 診斷與改良策略（`diagnose`，`&sub=conditions｜weights｜quality`） | 條件影響、權重敏感度、資料品質 | `lab/conditions.py`、`lab/weights.py`、`lab/quality.py` | `conditions`、`weights`、`missing` |
+| 實驗紀錄（`records`） | 列表；點一筆開啟結果頁，或「複製設定」帶回對應入口（`?copy={id}`，原紀錄不受影響） | `api/lab.py`、`lab/export.py` | — |
+
+舊網址仍可用：`?tab=backtest` → 驗證單一策略；`?tab=conditions｜weights｜quality` → 診斷與改良策略的對應子頁；`?tab=records&exp={id}` → 轉到 `/lab/experiments/{id}`。
+
+產業研究的結果頁（`lab/IndustryReport.tsx`）分五頁，共用「期間／產業／評估目標」篩選（切換分頁時保留）：
+- 研究總覽：程式依本次實驗保存的數字產生的重點摘要（校正後顯著的項目、相對產業基準超額報酬最高者並註明「不代表最佳策略」、無入選期間「不當作 0%」、入選家數不足、資料覆蓋率低於 80%、樣本少），每條可「看證據」跳到對應圖表；沒有任何項目顯著時明確寫出；另列研究設定與方法限制。
+- 投資績效：累積報酬走勢（實線＝各項目，虛線＝產業基準，最多同時 5 條，顏色固定跟著項目）、各項目報酬長條（可切換總報酬、相對產業基準、相對大盤、Sharpe、最大回撤；淡色＝入選家數不足；無入選者另列，不畫成 0），點長條看入選企業。
+- 財務訊號：產業 × 項目的相關係數熱圖（藍＝排序越前表現越好、橘＝相反、「不適用」＝該產業未評估）、各項目 Spearman ρ（✓＝q < 0.05，淡色＝不顯著；附 n、p、q 數據表）、五分位分組。
+- 入選企業：入選企業明細與跨項目入選矩陣（見下方 9 節）。
+- 策略診斷：各條件通過／未通過／資料不足比例；「單一條件關聯」（通過組與未通過組的中位數差，淡色＝Mann–Whitney p ≥ 0.05）與「移除條件後重算」分開呈現，前者不代表移除條件的結果。
+報酬長條、相關熱圖、ρ 與五分位圖可切換「顯示數據表」；累積報酬走勢的期末數字在績效表中，策略診斷三張圖的數字在同頁的條件分析表中；數字都取自本次實驗保存的結果，與匯出檔相同。其他類型的實驗在結果頁沿用原本的報告。
 
 ## 1. 避免使用未來資料（Point-in-time）
 

@@ -15,8 +15,8 @@ import { IndustrySelection, type SelectionTarget } from "./IndustrySelection";
 import { allItems, OriginBadge, ResearchSettingsPanel, useResearchSettings, type Selection } from "./ResearchSettings";
 
 // ---------------------------------------------------------------- types
-type Target = "roe_next" | "roa_next" | "return_pct";
-const TARGETS: { key: Target; label: string }[] = [
+export type Target = "roe_next" | "roa_next" | "return_pct";
+export const TARGETS: { key: Target; label: string }[] = [
   { key: "roe_next", label: "次年 ROE" }, { key: "roa_next", label: "次年 ROA" }, { key: "return_pct", label: "後續報酬" },
 ];
 interface Ref { id: string; title: string; url?: string; verified?: boolean }
@@ -38,58 +38,60 @@ interface IndustryMeta {
   limitations: string[];
 }
 interface Period { start: string; end: string }
-interface Rho { rho: number | null; p_value: number | null; q_value?: number | null; n: number; rho_directed: number | null; status: string; note?: string }
-interface Group { group: string; n: number; share: number | null; value_range: [number, number] | null }
-type QGroup = Group & Record<Target, { n: number; mean: number | null; median: number | null }>;
-interface Pf {
+export interface Rho { rho: number | null; p_value: number | null; q_value?: number | null; n: number; rho_directed: number | null; status: string; note?: string }
+export interface Group { group: string; n: number; share: number | null; value_range: [number, number] | null }
+export type QGroup = Group & Record<Target, { n: number; mean: number | null; median: number | null }>;
+export interface Pf {
   status: string; reason?: string; pool?: number; selected?: number; selected_share?: number | null; rule?: string; target?: number | null;
   shortfall?: number; insufficient?: boolean; total_return_pct?: number | null; annualized_pct?: number | null; max_drawdown_pct?: number | null;
   sharpe?: number | null; excess_vs_industry_pct?: number | null; excess_vs_market_pct?: number | null; excluded_count?: number;
+  volatility_pct?: number | null; invested_count?: number; nav?: { date: string; value: number; cum_return_pct: number }[];
   ties?: { value: number; tied: number; included: number; rule: string } | null;
 }
-interface ItemOut {
+export interface ItemOut {
   key: string; n_industry: number; n_valid: number; coverage: number | null; status: string; extreme?: number;
   missing_reasons: { reason: string; count: number }[];
   own?: Record<Target, Rho>; common?: Record<Target, Rho | null>;
   quintiles?: { n: number; actual: number; note?: string | null; groups: QGroup[] }; portfolio?: Pf;
 }
-interface CondRow {
+export interface CondRow {
   id: string; label: string; type: string; n: number; pass_rate: number | null; fail_rate: number | null; missing_rate: number | null;
   without?: Record<Target, { rho: number | null; rho_full: number | null }>;
 }
-type CondRowT = CondRow & Partial<Record<Target, { pass_median: number | null; fail_median: number | null; test: { p_value: number | null } }>>;
-interface IndRes {
+export type CondRowT = CondRow & Partial<Record<Target, { pass_median: number | null; fail_median: number | null; test: { p_value: number | null } }>>;
+export interface IndRes {
   key: string; name: string; n: number; items: Record<string, ItemOut>;
   common_sample: { items: string[]; base: number; coverage: number | null } & Record<Target, number>;
   portfolio_common: { enabled: boolean; items: string[]; pool: number; target: number | null };
   targets_available: Record<Target, number>;
-  benchmark: { label: string; total_return_pct: number | null; annualized_pct: number | null; max_drawdown_pct: number | null; invested_count?: number } | null;
+  benchmark: { label: string; total_return_pct: number | null; annualized_pct: number | null; max_drawdown_pct: number | null; invested_count?: number;
+    nav?: { date: string; value: number; cum_return_pct: number }[] } | null;
   overlap: { keys: string[]; matrix: (number | null)[][] };
   conditions: { item: string; name: string; n: number; base: Record<Target, number | null>; conditions: CondRowT[]; note: string } | null;
 }
-interface PeriodRes {
+export interface PeriodRes {
   start: string; end: string; base_fy: string | null; next_fy: string | null; next_fy_note?: string;
   market: { available: boolean; label?: string; total_return_pct?: number | null; reason?: string };
   industries: Record<string, IndRes>;
 }
-interface ItemPub { key: string; name: string; kind: "rules" | "piotroski" | "metric"; direction: string | null; range: [number, number] | null;
+export interface ItemPub { key: string; name: string; kind: "rules" | "piotroski" | "metric"; direction: string | null; range: [number, number] | null;
   strategy_id: number | null; version: number | null; data_status: string; unsupported_reason: string | null; selects: boolean;
   // recorded since per-item settings (older experiments do not have them)
   selection?: Selection | null; selection_default?: Selection | null; selection_label?: string; selection_default_label?: string | null;
   overridden?: boolean; override_note?: string | null; condition_only?: boolean }
-type Measure = "rho_roe_next" | "rho_roa_next" | "rho_return" | "excess_vs_industry_pct" | "coverage";
-type Cell = { item: string; industry: string; status: string; directed: boolean; portfolio: string } & Record<Measure, number | null> & Record<string, unknown>;
+export type Measure = "rho_roe_next" | "rho_roa_next" | "rho_return" | "excess_vs_industry_pct" | "coverage";
+export type Cell = { item: string; industry: string; status: string; directed: boolean; portfolio: string } & Record<Measure, number | null> & Record<string, unknown>;
 export interface IndustryData {
   industries: { key: string; name: string; definition: string; n: number }[]; items: Record<string, ItemPub>;
   per_industry: Record<string, string[]>; periods: PeriodRes[]; matrix: { cells: Record<string, Cell>; note: string };
   tests: number; limitations: string[]; rules: Record<string, unknown>;
 }
 
-const STATUS: Record<string, string> = {
+export const STATUS: Record<string, string> = {
   small_sample: "樣本不足", no_variance: "無變異", unsupported: "資料尚未支援", no_data: "無資料",
   no_selection_rule: "不選股", no_direction: "未設方向", no_selection: "不選股", empty: "無入選",
 };
-const DIR_LABEL: Record<string, string> = { desc: "高值優先", asc: "低值優先", range: "區間", none: "不設方向" };
+export const DIR_LABEL: Record<string, string> = { desc: "高值優先", asc: "低值優先", range: "區間", none: "不設方向" };
 
 // ---------------------------------------------------------------- setup
 export function IndustryStudy({ meta, initial, onOpen }: { meta: LabMeta; initial?: Record<string, unknown>; onOpen?: (id: number) => void }) {
@@ -180,6 +182,45 @@ function IndustryForm({ meta, im, reload, initial, onOpen, onLoad }:
   const noItems = !strategies.length && !common.length && industries.every((i) => !(indMetrics[i] ?? []).length);
   const invalid = !industries.length || !periods.length || badPeriod || noItems || strategies.length > 8;
   const toggle = (xs: string[], x: string, on: boolean) => (on ? [...xs, x] : xs.filter((y) => y !== x));
+  // the selection each chosen item will use (mode A: its own default; mode B: overridden where rankable)
+  const chosenSettings = settings.data ? allItems(settings.data).filter((x) =>
+    (x.kind === "rules" && strategies.includes(`s:${x.id}`)) || (x.kind === "piotroski" && strategies.includes("b:piotroski")) ||
+    (x.kind === "metric" && (common.includes(x.key) || industries.some((i) => (indMetrics[i] ?? []).includes(x.key))))) : [];
+  const [step, setStep] = useState(0);
+  const stepError = (k: number): string | null => {
+    if (k === 0) {
+      if (!industries.length) return "請至少選一個產業";
+      if (noItems) return "請至少選一個策略或指標";
+      if (strategies.length > 8) return "策略最多 8 個";
+    }
+    if (k === 1) {
+      if (!periods.length) return "請至少設定一個研究期間";
+      if (badPeriod) return "每期結束日要晚於選股日";
+    }
+    return null;
+  };
+  const stratName = (k: string) => k.startsWith("b:")
+    ? meta.baselines.find((b) => b.key === k.slice(2))?.name ?? k.slice(2)
+    : (() => { const s = meta.strategies.find((x) => `s:${x.id}` === k); return s ? `${s.name}（v${s.version}）` : k; })();
+  const extra = industries.filter((i) => (indMetrics[i] ?? []).length);
+  const condName = condValid !== null ? meta.strategies.find((x) => x.id === condValid)?.name ?? `#${condValid}` : null;
+  const review: ReviewRow[] = [
+    { key: true, label: "產業", value: industries.map(indName).join("、") || "未選", short: `${industries.length} 個` },
+    { key: true, label: "策略", value: strategies.map(stratName).join("、") || "無", short: `${strategies.length} 個` },
+    { key: true, label: "共同指標", value: common.map(libName).join("、") || "無", short: `${common.length} 個` },
+    { label: "產業額外指標", value: extra.map((i) => `${indName(i)}：${(indMetrics[i] ?? []).map(libName).join("、")}`) },
+    { label: "分析方法", value: [methods.full_sample && "全樣本相關", methods.quintiles && "五分位分組", methods.portfolio && "投資組合回測"].filter(Boolean).join("、") || "無" },
+    { key: true, label: "期間", value: periods.map((p) => `${p.start || "?"} → ${p.end || "?"}`).join("；"), short: `${periods.length} 期` },
+    { key: true, label: "比較模式", value: mode === "default"
+        ? "A．依各項目預設設定（入選家數可能不同）"
+        : `B．統一選股：${sel.mode === "top_n" ? `前 ${sel.top_n} 名` : `前 ${sel.top_pct}%`}（只覆寫本次實驗，不改預設）`,
+      short: mode === "default" ? "A 依預設" : `B 統一 ${sel.mode === "top_n" ? `前 ${sel.top_n} 名` : `前 ${sel.top_pct}%`}` },
+    { label: "各項目選股方式", value: chosenSettings.map((x) => `${x.name}：${x.selection_label}`) },
+    { label: "投資組合母體", value: commonSample ? "共同可評估母體（每個項目都能評估的企業）" : "各項目自己的可評估母體" },
+    { label: "入選家數下限", value: `${minSel} 家（不足只提醒，不補入）` },
+    { label: "條件分析", value: condName ? `${condName}${!ruleIds.includes(condValid as number) ? "（只做條件分析，不參與投資組合）" : ""}` : "不做" },
+    { label: "交易假設", value: `初始資金 ${capital.toLocaleString()} 元；${fees ? "計入" : "不計"}手續費與證交稅；${divs ? "計入" : "不計"}股利；無風險利率 ${rf}%` },
+  ];
 
   const params = () => ({
     industries, periods, comparison_mode: mode,
@@ -193,10 +234,6 @@ function IndustryForm({ meta, im, reload, initial, onOpen, onLoad }:
     const id = await job.start("industry", name, params());
     if (id) { setExpId(id); onOpen?.(id); }
   }
-  // the selection each chosen item will use (mode A: its own default; mode B: overridden where rankable)
-  const chosenSettings = settings.data ? allItems(settings.data).filter((x) =>
-    (x.kind === "rules" && strategies.includes(`s:${x.id}`)) || (x.kind === "piotroski" && strategies.includes("b:piotroski")) ||
-    (x.kind === "metric" && (common.includes(x.key) || industries.some((i) => (indMetrics[i] ?? []).includes(x.key))))) : [];
 
   const chip = (on: boolean) => `flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] ${on ? "bg-well text-ink" : "text-ink-2"}`;
   const label = "mb-1.5 text-[12px] font-medium text-ink-3";
@@ -205,7 +242,18 @@ function IndustryForm({ meta, im, reload, initial, onOpen, onLoad }:
     <div className="space-y-5">
       <Card title="產業研究設定" subtitle="每個研究產業分別計算樣本、排名與分組；不同產業不混合排名。只使用真實財報與股價，缺值不當成 0。">
         <TemplateBar current={params} onLoad={onLoad} />
-        <div className="space-y-4">
+        <ol className="mb-5 flex flex-wrap items-center gap-2 text-[13px]">
+          {STEPS.map((t, k) => (
+            <li key={t} className="flex items-center gap-2">
+              {k > 0 && <span className="h-px w-6 bg-line-strong" aria-hidden />}
+              <button type="button" onClick={() => setStep(k)} disabled={k > step && stepError(step) !== null}
+                className={`flex items-center gap-2 rounded-full px-3 py-1 ${k === step ? "bg-well text-ink font-medium" : "text-ink-3"} disabled:cursor-not-allowed`}>
+                <span className={`grid h-5 w-5 place-items-center rounded-full text-[11px] ${k <= step ? "bg-pill text-on-pill" : "shadow-[inset_0_0_0_1px_var(--color-line-strong)]"}`}>{k + 1}</span>{t}
+              </button>
+            </li>
+          ))}
+        </ol>
+        {step === 0 && <div className="space-y-4">
           <div>
             <div className={label}>研究產業（分類版本 {im.classification.version}；已選 {industries.length} 個）</div>
             {(() => {
@@ -292,6 +340,8 @@ function IndustryForm({ meta, im, reload, initial, onOpen, onLoad }:
               ))}
             </div>
           </details>
+        </div>}
+        {step === 1 && <div className="space-y-4">
           <div>
             <div className={label}>分析方法</div>
             <div className="flex flex-wrap gap-4 text-[13px] text-ink-2">
@@ -318,8 +368,7 @@ function IndustryForm({ meta, im, reload, initial, onOpen, onLoad }:
               )}
             </div>
           </div>
-        </div>
-        <div className="mt-4">
+        <div>
           <div className={label}>比較模式</div>
           <div className="grid gap-2 md:grid-cols-2">
             {([["default", "A．依各策略預設設定執行", "每個策略與指標用自己的評估方向、門檻與選股方式；入選家數可能不同，比較的是完整策略的實際表現，未隔離家數差異。"],
@@ -343,7 +392,7 @@ function IndustryForm({ meta, im, reload, initial, onOpen, onLoad }:
             </details>
           )}
         </div>
-        <div className="mt-4 grid gap-4 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
           {mode === "unified" && (
             <>
               <Field label="統一選股條件">
@@ -380,10 +429,28 @@ function IndustryForm({ meta, im, reload, initial, onOpen, onLoad }:
             </label>
           </div>
         </div>
+        </div>}
+        {step === 2 && <Review rows={review} />}
+        {step < 2 && (
+          <div className="mt-5 rounded-lg bg-well px-3 py-2 text-[12.5px] text-ink-2">
+            <span className="mr-2 text-ink-3">目前設定</span>
+            {review.filter((r) => r.key).map((r) => <span key={r.label} className="mr-3 inline-block">{r.label}：<span className="text-ink">{r.short ?? r.value}</span></span>)}
+          </div>
+        )}
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="實驗名稱（可留白）" className="w-64" />
-          <Button variant="primary" onClick={run} loading={job.running} disabled={invalid || job.running}>執行產業研究</Button>
-          {invalid && <span className="text-xs text-ink-3">請至少選一個產業、一個策略或指標（策略最多 8 個），且每期結束日晚於選股日</span>}
+          {step > 0 && <Button variant="ghost" onClick={() => setStep(step - 1)}>上一步</Button>}
+          {step < 2 ? (
+            <>
+              <Button variant="primary" onClick={() => setStep(step + 1)} disabled={stepError(step) !== null}>下一步：{STEPS[step + 1]}</Button>
+              {stepError(step) && <span className="text-xs text-ink-3">{stepError(step)}</span>}
+            </>
+          ) : (
+            <>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="實驗名稱（可留白）" className="w-64" />
+              <Button variant="primary" onClick={run} loading={job.running} disabled={invalid || job.running}>確認並執行產業研究</Button>
+              {invalid && <span className="text-xs text-ink-3">{stepError(0) ?? stepError(1)}</span>}
+            </>
+          )}
         </div>
         <div className="mt-3"><JobBar job={job.job} error={job.error} onCancel={job.cancel} /></div>
       </Card>
@@ -392,6 +459,24 @@ function IndustryForm({ meta, im, reload, initial, onOpen, onLoad }:
         return m ? <MetricDetails m={m} indName={indName} industries={industries} /> : null;
       }} />
       {expId && <Loader id={expId} />}
+    </div>
+  );
+}
+
+const STEPS = ["研究對象", "實驗設定", "確認執行"] as const;
+interface ReviewRow { label: string; value: string | string[]; short?: string; key?: boolean }
+function Review({ rows }: { rows: ReviewRow[] }) {
+  return (
+    <div>
+      <p className="mb-3 text-[13px] text-ink-2">執行前請確認以下設定；執行後可在結果頁「研究總覽」看到同一份設定。</p>
+      <dl className="divide-y divide-line rounded-lg shadow-[inset_0_0_0_1px_var(--color-line)]">
+        {rows.map((r) => (
+          <div key={r.label} className="grid gap-1 px-3 py-2 text-[13px] md:grid-cols-[9rem_1fr]">
+            <dt className="text-ink-3">{r.label}</dt>
+            <dd className="text-ink">{Array.isArray(r.value) ? (r.value.length ? <ul className="space-y-0.5">{r.value.map((v) => <li key={v}>{v}</li>)}</ul> : "無") : r.value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -428,8 +513,8 @@ function Loader({ id }: { id: number }) {
 }
 
 // ---------------------------------------------------------------- results
-const rhoOf = (r: Rho | null | undefined, directed: boolean) => (r ? (directed ? r.rho_directed : r.rho) : null);
-function RhoCell({ r, directed }: { r: Rho | null | undefined; directed: boolean }) {
+export const rhoOf = (r: Rho | null | undefined, directed: boolean) => (r ? (directed ? r.rho_directed : r.rho) : null);
+export function RhoCell({ r, directed }: { r: Rho | null | undefined; directed: boolean }) {
   if (!r) return <span className="text-ink-3">—</span>;
   const v = rhoOf(r, directed);
   if (v === null) return <span className="text-xs text-ink-3" title={r.note}>{STATUS[r.status] ?? "—"}（n={r.n}）</span>;
@@ -533,7 +618,7 @@ export function IndustryResult({ exp }: { exp: Experiment<IndustryData> }) {
   );
 }
 
-function Matrix({ r, itemName }: { r: IndustryData; itemName: (k: string) => string }) {
+export function Matrix({ r, itemName }: { r: IndustryData; itemName: (k: string) => string }) {
   const [measure, setMeasure] = useState<Measure>("rho_roe_next");
   const keys = [...new Set(r.industries.flatMap((i) => r.per_industry[i.key] ?? []))];
   const fmt = (v: number | null) => measure === "coverage" ? ratio(v) : measure === "excess_vs_industry_pct" ? pct(v) : num(v, 3);
@@ -678,7 +763,7 @@ function IndustryDetail({ res, per, r, itemName, minSel, onShowCompanies }: { re
 }
 
 /** Per item: the saved default, the spec this experiment used, and why they differ (stored with the experiment). */
-function ItemSettings({ r }: { r: IndustryData }) {
+export function ItemSettings({ r }: { r: IndustryData }) {
   const items = Object.values(r.items);
   if (!items.some((x) => x.selection_default !== undefined)) {
     return <p className="mt-3 text-[12.5px] text-ink-3">此實驗建立於「各項目獨立研究設定」之前，所有可排名項目使用同一個選股規則（見上方說明）。</p>;
@@ -707,7 +792,7 @@ function ItemSettings({ r }: { r: IndustryData }) {
   );
 }
 
-function Conditions({ c, industry, industryName, item }:
+export function Conditions({ c, industry, industryName, item }:
   { c: NonNullable<IndRes["conditions"]>; industry: string; industryName: string; item?: ItemPub }) {
   const [target, setTarget] = useState<Target>("roe_next");
   const [open, setOpen] = useState(false);

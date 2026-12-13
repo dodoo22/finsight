@@ -3,13 +3,12 @@
 // 多策略比較: same data, dates, capital and costs for every strategy (plus the Piotroski baseline).
 
 import { useState } from "react";
-import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Select, Tabs } from "@/components/ui";
+import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Select } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { incompleteMetricKey, metricKeyFor, metricKeyName, num, pct, useLabJob, type Experiment, type LabMeta, type Stat as St, type StrategyRef } from "@/lib/lab";
 import { fmtMetric, type MetricRankInfo } from "./MetricRank";
 import type { Bench, Portfolio } from "./BacktestTab";
 import { Bars, Heatmap, Lines, useSeriesLegend } from "./charts";
-import { IndustryStudy } from "./IndustryStudy";
 import {
   ChartFrame, CompanyLink, DataTable, DEFAULT_SELECTION, Definitions, Insufficient, JobBar, keyRef, MethodNotes, pickPortfolio,
   PortfolioFields, refKey, ResultHeader, SelectionFields, type PortfolioValue, type SelectionValue,
@@ -57,16 +56,9 @@ const fmtChar = (k: string, v: number | null | undefined) => {
   return t === "pct" ? `${v.toFixed(1)}%` : t === "amt" ? `${(v / 1e5).toFixed(1)} 億` : v.toFixed(2);
 };
 
+/** 比較多個策略（全市場）. The industry study has its own entry (探索產業差異). */
 export function CompareTab({ meta, initial, onOpen }: { meta: LabMeta; initial?: Record<string, unknown>; onOpen?: (id: number) => void }) {
-  // 全市場比較 (the original comparison) and 產業研究 (industry-specific study) share this tab
-  const [mode, setMode] = useState<"market" | "industry">(initial?.industries ? "industry" : "market");
-  return (
-    <div className="space-y-4">
-      <Tabs small value={mode} onChange={setMode} items={[{ value: "market", label: "全市場比較" }, { value: "industry", label: "產業研究" }]} />
-      {mode === "market" ? <MarketCompare meta={meta} initial={initial?.industries ? undefined : initial} onOpen={onOpen} />
-        : <IndustryStudy meta={meta} initial={initial?.industries ? initial : undefined} onOpen={onOpen} />}
-    </div>
-  );
+  return <MarketCompare meta={meta} initial={initial} onOpen={onOpen} />;
 }
 
 function MarketCompare({ meta, initial, onOpen }: { meta: LabMeta; initial?: Record<string, unknown>; onOpen?: (id: number) => void }) {

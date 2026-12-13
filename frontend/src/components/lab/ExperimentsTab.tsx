@@ -29,12 +29,6 @@ export function ExperimentView({ exp }: { exp: Experiment }) {
   }
 }
 
-function Viewer({ id }: { id: number }) {
-  const { data, error } = useApi<Experiment>(`/api/lab/experiments/${id}`);
-  if (error) return <ErrorBox>{error}</ErrorBox>;
-  if (!data) return <Loading label="載入實驗…" />;
-  return <ExperimentView exp={data} />;
-}
 
 function summaryText(e: ExperimentRow): string {
   const s = e.summary as Record<string, unknown>;
@@ -103,8 +97,8 @@ function CompareExperiments({ ids, onClose }: { ids: number[]; onClose: () => vo
   );
 }
 
-export function ExperimentsTab({ openId, onOpenId, onCopy }:
-  { openId: number | null; onOpenId: (id: number | null) => void; onCopy: (kind: Kind, params: Record<string, unknown>) => void }) {
+/** The list of stored experiments; each one opens on its own page (/lab/experiments/[id]). */
+export function ExperimentsTab({ onOpenId, onCopy }: { onOpenId: (id: number) => void; onCopy: (kind: Kind, id: number) => void }) {
   const [kind, setKind] = useState<string>("");
   const list = useApi<{ experiments: ExperimentRow[] }>(`/api/lab/experiments${kind ? `?kind=${kind}` : ""}`);
   const [picked, setPicked] = useState<number[]>([]);
@@ -117,14 +111,10 @@ export function ExperimentsTab({ openId, onOpenId, onCopy }:
     list.reload();
     if (id) onOpenId(id);
   }
-  async function copy(e: ExperimentRow) {
-    const full = await fetch(`/api/lab/experiments/${e.id}`).then((r) => r.json()) as Experiment;
-    onCopy(e.kind, full.params);
-  }
+  const copy = (e: ExperimentRow) => onCopy(e.kind, e.id);
   async function remove(e: ExperimentRow) {
     if (!window.confirm(`刪除實驗「${e.name}」？此動作無法復原。`)) return;
     await del(`/api/lab/experiments/${e.id}`);
-    if (openId === e.id) onOpenId(null);
     setPicked(picked.filter((x) => x !== e.id));
     list.reload();
   }
@@ -155,7 +145,7 @@ export function ExperimentsTab({ openId, onOpenId, onCopy }:
               </tr></thead>
               <tbody>
                 {list.data.experiments.map((e) => (
-                  <tr key={e.id} className={`border-t border-line ${openId === e.id ? "bg-well" : "hover:bg-well/60"}`}>
+                  <tr key={e.id} className="border-t border-line hover:bg-well/60">
                     <td className="px-3 py-2"><input type="checkbox" aria-label={`勾選實驗 ${e.id}`} checked={picked.includes(e.id)}
                       onChange={(ev) => setPicked(ev.target.checked ? [...picked, e.id].slice(-2) : picked.filter((x) => x !== e.id))} /></td>
                     <td className="tabular px-3 py-2 text-ink-3">{e.id}</td>
@@ -178,7 +168,6 @@ export function ExperimentsTab({ openId, onOpenId, onCopy }:
         )}
       </Card>
       {comparing && picked.length === 2 && <CompareExperiments ids={picked} onClose={() => setComparing(false)} />}
-      {openId !== null && <Viewer key={openId} id={openId} />}
     </div>
   );
 }
