@@ -30,7 +30,7 @@ from datetime import date
 from app.indicators.dataset import Dataset
 from app.lab import market, portfolio, stats
 from app.lab.pit import DEADLINE_NOTE, available_on, pit_dataset
-from app.lab.research_industry import INDUSTRIES, LIMITATIONS as CLASS_LIMITATIONS
+from app.lab.research_industry import LIMITATIONS as CLASS_LIMITATIONS, info as industry_info
 from app.lab.selection import (PCT_RULE, SelectionRule, cut_count, is_complete, piotroski_order, score_piotroski,
                                score_strategy)
 from app.rules.schema import StrategyDefinition, iter_conditions
@@ -393,7 +393,7 @@ def _industry(p: StudyParams, ind: str, codes: list[str], keys: list[str], value
     cond = None
     if p.conditions_item and p.conditions_item in keys and p.items[p.conditions_item].kind == "rules":
         cond = _conditions(p.items[p.conditions_item], values[p.conditions_item], tg, codes)
-    return {"key": ind, "name": INDUSTRIES[ind]["name"], "n": n_ind, "items": items_out,
+    return {"key": ind, "name": industry_info(ind)["name"], "n": n_ind, "items": items_out,
             "common_sample": {"items": analysable, "base": len(common_base),
                               **{t: len(common[t]) for t, _, _ in TARGETS},
                               "coverage": round(len(common_base) / n_ind, 4) if n_ind else None},
@@ -489,7 +489,7 @@ def panel_rows(per: dict, p: StudyParams) -> list[list]:
             for c in codes:
                 v = vals[k][c]
                 t = tg[c]
-                out.append([per["start"], per["end"], per["base_fy"], per["next_fy"], c, ind, INDUSTRIES[ind]["name"],
+                out.append([per["start"], per["end"], per["base_fy"], per["next_fy"], c, ind, industry_info(ind)["name"],
                             k, it.name, it.kind, it.strategy_id, it.version, it.metric, it.direction,
                             v["value"], v["evaluable"], v.get("eligible"), v["reason"], v.get("classification"),
                             pct.get(c), q.get(c), c in sel if it.selects else None,
@@ -543,7 +543,7 @@ def run(full: Dataset, p: StudyParams, progress=None, check=None) -> dict:
     for per in periods:
         per.pop("_values", None)
         per.pop("_targets", None)
-    return {"industries": [{"key": k, "name": INDUSTRIES[k]["name"], "definition": INDUSTRIES[k]["definition"],
+    return {"industries": [{"key": k, "name": industry_info(k)["name"], "definition": industry_info(k)["definition"],
                             "n": len(p.codes.get(k, []))} for k in p.industries],
             "items": {k: it.public() for k, it in p.items.items()},
             "per_industry": p.per_industry, "periods": periods, "matrix": _matrix(periods, p),

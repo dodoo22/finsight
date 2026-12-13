@@ -126,11 +126,22 @@ def test_classification_is_exclusive_and_never_uses_names():
     assert by["1001"]["research_industry"] == "ic_design"                     # the name says nothing
     assert by["1002"]["research_industry"] == "semi_mfg"
     assert by["1003"]["status"] == "unclassified" and by["1003"]["research_industry"] is None
-    assert by["1004"]["status"] == "excluded"                                 # packaging is not manufacturing
+    assert by["1004"]["research_industry"] == "semi_pkg"                      # packaging is not manufacturing
     assert by["1005"]["status"] == "unclassified"                             # not listed on the platform
-    assert by["1006"]["status"] == "unclassified"                             # listed, but not 半導體業
+    # listed on an IC node but not 半導體業: follows the official category, the platform listing is noted
+    assert by["1006"]["research_industry"] == "tw:電子零組件業" and "IC設計" in by["1006"]["note"]
     assert by["1007"]["research_industry"] == "food"
-    assert "1008" not in by
+    assert by["1008"]["research_industry"] == "tw:塑膠工業"
+    keys = [r["research_industry"] for r in rows if r["status"] == "classified"]
+    assert len(keys) == len({r["code"] for r in rows if r["status"] == "classified"})   # one group per company
+
+
+def test_research_industry_keys():
+    assert research_industry.is_key("semi_mfg") and research_industry.is_key("tw:鋼鐵工業")
+    assert not research_industry.is_key("tw:") and not research_industry.is_key("鋼鐵工業")
+    assert research_industry.info("tw:鋼鐵工業")["name"] == "鋼鐵工業"
+    assert "綜合類別" in research_industry.info("tw:其他")["definition"]
+    assert research_industry.official_key("食品工業") == "food"             # v1 key kept
 
 
 # ------------------------------------------------------------------ the study

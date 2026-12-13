@@ -93,8 +93,8 @@ class ResearchNoteBody(BaseModel):
 
 
 def _check_industries(keys: list[str] | None) -> None:
-    from app.lab.research_industry import INDUSTRIES
-    bad = [k for k in keys or [] if k not in INDUSTRIES]
+    from app.lab.research_industry import is_key
+    bad = [k for k in keys or [] if not is_key(k)]
     if bad:
         raise HTTPException(422, f"不支援的研究產業：{bad}")
 

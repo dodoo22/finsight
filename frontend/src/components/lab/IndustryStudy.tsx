@@ -26,7 +26,7 @@ interface LibMetric {
   availability: Record<string, { n: number; valid: number; coverage: number | null }>; availability_period: string;
 }
 interface IndustryMeta {
-  classification: { version: string; industries: { key: string; name: string; definition: string; count: number }[];
+  classification: { version: string; industries: { key: string; name: string; definition: string; count: number; group?: "sub" | "official"; broad?: boolean }[];
     sources: { name: string; url: string; retrieved: string | null }[]; status_counts: Record<string, number>; limitations: string[] };
   metric_library: LibMetric[]; config_version: string; preferences: { version: number; created_at: string | null };
   directions: Record<string, string>;
@@ -152,15 +152,42 @@ function IndustryForm({ meta, im, reload, initial, onOpen }:
       <Card title="產業研究設定" subtitle="每個研究產業分別計算樣本、排名與分組；不同產業不混合排名。只使用真實財報與股價，缺值不當成 0。">
         <div className="space-y-4">
           <div>
-            <div className={label}>研究產業（分類版本 {im.classification.version}）</div>
-            <div className="flex flex-wrap gap-2">
-              {im.classification.industries.map((i) => (
+            <div className={label}>研究產業（分類版本 {im.classification.version}；已選 {industries.length} 個）</div>
+            {(() => {
+              const all = im.classification.industries;
+              const sub = all.filter((i) => i.group === "sub");
+              const off = all.filter((i) => i.group !== "sub");
+              const item = (i: (typeof all)[number]) => (
                 <label key={i.key} className={chip(industries.includes(i.key))} title={i.definition}>
                   <input type="checkbox" checked={industries.includes(i.key)} onChange={(e) => setIndustries(toggle(industries, i.key, e.target.checked))} />
                   {i.name}<span className="text-xs text-ink-3">{i.count} 家</span>
+                  {i.count < 10 && <span className="text-xs text-warn-ink" title="少於 10 家：不計算相關係數與五分位">樣本少</span>}
+                  {i.broad && <span className="text-xs text-ink-3" title="綜合類別，組內業務差異大">綜合</span>}
                 </label>
-              ))}
-            </div>
+              );
+              const bulk = (keys: string[], on: boolean) => setIndustries(on ? [...new Set([...industries, ...keys])] : industries.filter((k) => !keys.includes(k)));
+              const links = (keys: string[]) => (
+                <span className="ml-2 inline-flex gap-2 font-normal">
+                  <button type="button" className="underline" onClick={() => bulk(keys, true)}>全選</button>
+                  <button type="button" className="underline" onClick={() => bulk(keys, false)}>清除</button>
+                </span>
+              );
+              return (
+                <div className="space-y-3">
+                  <div>
+                    <div className="mb-1 text-[12px] text-ink-3">半導體次產業（櫃買中心產業價值鏈，互斥歸類）{links(sub.map((i) => i.key))}</div>
+                    <div className="flex flex-wrap gap-2">{sub.map(item)}</div>
+                  </div>
+                  <div>
+                    <div className="mb-1 text-[12px] text-ink-3">官方產業別（證交所／櫃買中心）{links(off.map((i) => i.key))}
+                      <button type="button" className="ml-2 underline" onClick={() => bulk(off.filter((i) => i.count >= 10 && !i.broad).map((i) => i.key), true)}>只選 10 家以上、非綜合類別</button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">{off.map(item)}</div>
+                  </div>
+                  <p className="text-[12px] text-ink-3">半導體業另含設備、材料、通路等其他環節，不納入任何研究產業；金融保險業未匯入。每個產業分別計算，產業越多執行越久。</p>
+                </div>
+              );
+            })()}
           </div>
           <div>
             <div className={label}>共同策略（每個產業都會評估；最多 8 個）</div>
@@ -396,6 +423,22 @@ export function IndustryResult({ exp }: { exp: Experiment<IndustryData> }) {
       <ResultHeader exp={exp} />
       {/* 1. overview */}
       <Card title="研究總覽" subtitle={`分類版本 ${m.classification?.version ?? "—"}・指標設定 ${m.metric_settings?.config_version ?? "—"}（使用者第 ${m.metric_settings?.preference_version ?? 0} 版）・${m.selection_rule ?? ""}`}>
+        {r.industries.length > 7 ? (
+          <>
+            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+              <span className="tabular text-[22px] font-light">{r.industries.length} <span className="text-[13px] text-ink-3">個研究產業</span></span>
+              <span className="tabular text-[22px] font-light">{r.periods.length} <span className="text-[13px] text-ink-3">期</span></span>
+              <span className="text-xs text-ink-3">共 {r.tests} 次相關檢定，另列 BH 校正 q 值</span>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {r.industries.map((i) => (
+                <span key={i.key} title={i.definition} className="rounded-full bg-well px-2.5 py-0.5 text-[12px] text-ink-2">
+                  {i.name} <span className="tabular text-ink-3">{i.n} 家</span>
+                </span>
+              ))}
+            </div>
+          </>
+        ) : (
         <div className="grid gap-3 md:grid-cols-4">
           {r.industries.map((i) => (
             <div key={i.key} className="rounded-lg bg-well px-4 py-3" title={i.definition}>
@@ -410,6 +453,7 @@ export function IndustryResult({ exp }: { exp: Experiment<IndustryData> }) {
             <div className="text-xs text-ink-3">共 {r.tests} 次相關檢定，另列 BH 校正 q 值</div>
           </div>
         </div>
+        )}
         <ul className="mt-4 list-disc space-y-1 pl-5 text-[12.5px] text-ink-3">
           {r.periods.map((p) => <li key={p.start}>{p.start} → {p.end}：財報基準 {p.base_fy ?? "—"}、次年 {p.next_fy ?? "—"}{p.next_fy_note ? `（${p.next_fy_note}）` : ""}</li>)}
         </ul>
@@ -425,7 +469,11 @@ export function IndustryResult({ exp }: { exp: Experiment<IndustryData> }) {
       {/* 3. per industry */}
       <Card title="個別產業研究" subtitle="選擇產業與期間；所有數字只在該產業的研究母體內計算。">
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Tabs small value={ind} onChange={setInd} items={r.industries.map((i) => ({ value: i.key, label: i.name }))} />
+          {r.industries.length <= 6
+            ? <Tabs small value={ind} onChange={setInd} items={r.industries.map((i) => ({ value: i.key, label: i.name }))} />
+            : <Select className="w-56" value={ind} onChange={(e) => setInd(e.target.value)}>
+                {r.industries.map((i) => <option key={i.key} value={i.key}>{i.name}（{i.n} 家）</option>)}
+              </Select>}
           <Select className="w-64" value={pi} onChange={(e) => setPi(Number(e.target.value))}>
             {r.periods.map((p, k) => <option key={p.start} value={k}>{p.start} → {p.end}</option>)}
           </Select>
@@ -444,6 +492,20 @@ function Matrix({ r, itemName }: { r: IndustryData; itemName: (k: string) => str
   const [measure, setMeasure] = useState<Measure>("rho_roe_next");
   const keys = [...new Set(r.industries.flatMap((i) => r.per_industry[i.key] ?? []))];
   const fmt = (v: number | null) => measure === "coverage" ? ratio(v) : measure === "excess_vs_industry_pct" ? pct(v) : num(v, 3);
+  // many industries: industries as rows, strategies / metrics as columns
+  const flip = r.industries.length > keys.length;
+  const indName = (k: string) => r.industries.find((i) => i.key === k)?.name ?? k;
+  const itemLabel = (k: string) => <>{itemName(k)}
+    {r.items[k]?.kind === "metric" && <span className="ml-1 text-xs font-normal text-ink-3">{DIR_LABEL[r.items[k].direction ?? "none"]}</span>}</>;
+  const cell = (ik: string, k: string) => {
+    const c = r.matrix.cells[`${ik}|${k}`];
+    if (!c) return <span className="text-ink-3">不適用</span>;
+    const v = c[measure];
+    const nP = c[`${measure}_n_periods`] as number;
+    const why = c.status !== "ok" ? STATUS[c.status] : measure === "excess_vs_industry_pct" && c.portfolio !== "ok" ? STATUS[c.portfolio] : null;
+    return why && v === null ? <Badge tone={c.status === "unsupported" ? "warn" : "neutral"}>{why}</Badge>
+      : <>{fmt(v)}{v !== null && <span className="ml-1 text-xs text-ink-3">({nP})</span>}</>;
+  };
   return (
     <Card title="產業 × 策略比較矩陣" subtitle={r.matrix.note}>
       <div className="mb-3">
@@ -455,26 +517,17 @@ function Matrix({ r, itemName }: { r: IndustryData; itemName: (k: string) => str
       <div className="overflow-x-auto">
         <table className="w-full text-[13px]">
           <thead><tr className="text-left text-[12px] text-ink-3">
-            <th className="py-2 pr-3 font-medium">策略／指標</th>
-            {r.industries.map((i) => <th key={i.key} className="py-2 pr-3 text-right font-medium">{i.name}</th>)}
+            <th className="py-2 pr-3 font-medium">{flip ? "產業" : "策略／指標"}</th>
+            {(flip ? keys : r.industries.map((i) => i.key)).map((c) => (
+              <th key={c} className="py-2 pr-3 text-right font-medium">{flip ? itemLabel(c) : indName(c)}</th>))}
           </tr></thead>
           <tbody>
-            {keys.map((k) => (
-              <tr key={k} className="border-t border-line">
-                <td className="py-2 pr-3">{itemName(k)}
-                  {r.items[k]?.kind === "metric" && <span className="ml-1 text-xs text-ink-3">{DIR_LABEL[r.items[k].direction ?? "none"]}</span>}</td>
-                {r.industries.map((i) => {
-                  const c = r.matrix.cells[`${i.key}|${k}`];
-                  if (!c) return <td key={i.key} className="py-2 pr-3 text-right text-ink-3">不適用</td>;
-                  const v = c[measure];
-                  const nP = c[`${measure}_n_periods`] as number;
-                  const why = c.status !== "ok" ? STATUS[c.status] : measure === "excess_vs_industry_pct" && c.portfolio !== "ok" ? STATUS[c.portfolio] : null;
-                  return (
-                    <td key={i.key} className="py-2 pr-3 text-right tabular">
-                      {why && v === null ? <Badge tone={c.status === "unsupported" ? "warn" : "neutral"}>{why}</Badge>
-                        : <>{fmt(v)}{v !== null && <span className="ml-1 text-xs text-ink-3">({nP})</span>}</>}
-                    </td>
-                  );
+            {(flip ? r.industries.map((i) => i.key) : keys).map((row) => (
+              <tr key={row} className="border-t border-line">
+                <td className="whitespace-nowrap py-2 pr-3">{flip ? <>{indName(row)}<span className="ml-1 text-xs text-ink-3">{r.industries.find((i) => i.key === row)?.n} 家</span></> : itemLabel(row)}</td>
+                {(flip ? keys : r.industries.map((i) => i.key)).map((col) => {
+                  const [ik, k] = flip ? [row, col] : [col, row];
+                  return <td key={col} className="py-2 pr-3 text-right tabular">{cell(ik, k)}</td>;
                 })}
               </tr>
             ))}

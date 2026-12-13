@@ -133,7 +133,7 @@ def _default_industry_selection() -> Sel:
 
 
 class IndustryReq(BaseModel):
-    industries: list[str] = Field(default_factory=lambda: list(research_industry.ORDER), min_length=1, max_length=3)
+    industries: list[str] = Field(default_factory=lambda: list(research_industry.ORDER), min_length=1, max_length=60)
     periods: list[Period] = Field(min_length=1, max_length=6)
     strategies: list[StrategyRef] = Field(default_factory=list, max_length=8)  # rule strategies and the Piotroski baseline
     common_metrics: list[str] = Field(default_factory=lambda: list(metric_config.COMMON_METRICS), max_length=12)
@@ -150,7 +150,7 @@ class IndustryReq(BaseModel):
 
     @model_validator(mode="after")
     def check(self):
-        bad = [i for i in self.industries if i not in research_industry.INDUSTRIES]
+        bad = [i for i in self.industries if not research_industry.is_key(i)]
         if bad:
             raise ValueError(f"不支援的研究產業：{bad}")
         if self.selection.mode not in ("top_n", "top_pct"):
@@ -159,7 +159,7 @@ class IndustryReq(BaseModel):
             raise ValueError("前 N 名需設定 N")
         if self.selection.mode == "top_pct" and not self.selection.top_pct:
             raise ValueError("前 X% 需設定 X")
-        if self.industry_metrics is not None and any(k not in research_industry.INDUSTRIES for k in self.industry_metrics):
+        if self.industry_metrics is not None and any(not research_industry.is_key(k) for k in self.industry_metrics):
             raise ValueError("industry_metrics 只能包含研究產業")
         return self
 
@@ -332,7 +332,7 @@ def _industry_job(req: IndustryReq, ds: Dataset, session: Session):
         else:
             items[s_["key"]] = industry.Item(s_["key"], s_["name"], "rules", s_["definition"], strategy_id=s_.get("id"),
                                              version=s_.get("version"))
-    ind_metrics = {i: list(metric_config.INDUSTRY_METRICS[i]) for i in req.industries} if req.industry_metrics is None \
+    ind_metrics = {i: list(metric_config.INDUSTRY_METRICS.get(i, [])) for i in req.industries} if req.industry_metrics is None \
         else {i: list(req.industry_metrics.get(i, [])) for i in req.industries}
     all_metrics = list(dict.fromkeys(req.common_metrics + [m for v in ind_metrics.values() for m in v]))
     for m in all_metrics:
@@ -352,6 +352,8 @@ def _industry_job(req: IndustryReq, ds: Dataset, session: Session):
     if not any(per.values()):
         raise HTTPException(422, "請至少選擇一個策略或指標")
     codes = research_industry.mapping(session)
+    if not any(codes.get(i) for i in req.industries):
+        raise HTTPException(422, "所選研究產業都沒有已分類的企業")
     cond_key = None
     if req.conditions_strategy is not None:
         cond_key = f"s{req.conditions_strategy}"

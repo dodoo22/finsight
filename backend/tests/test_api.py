@@ -280,6 +280,22 @@ def test_industry_meta_preferences_and_study_flow(client):
     period = [{"start": "2026-04-01", "end": "2026-12-01"}]  # the test DB holds FY2025 real data only
     assert client.put("/api/data/source", json={"source": "finmind"}).status_code == 200
     try:
+        from datetime import date
+
+        from app.models import Company, FinancialStatement
+        with db.SessionLocal() as s_:  # a company imported after the classification was first written
+            s_.add(Company(code="9902", name="真實測試二", industry="鋼鐵工業", market="上市", is_simulated=False,
+                           data_source="finmind"))
+            s_.add(FinancialStatement(company_code="9902", period_type="annual", fiscal_year=2025, fiscal_quarter=0,
+                                      period_end=date(2025, 12, 31), data_source="finmind", is_simulated=False,
+                                      revenue=80.0, net_income=4.0))
+            s_.commit()
+        invalidate_dataset()
+        cls = client.get("/api/lab/industry/classification").json()
+        assert any(c["code"] == "9902" and c["research_industry"] == "tw:鋼鐵工業" for c in cls["companies"])
+        have = [i["key"] for i in cls["industries"] if i["count"]]
+        assert have and all(k in ("semi_mfg", "ic_design", "semi_pkg", "food") or k.startswith("tw:") for k in have)
+        study_inds = list(dict.fromkeys([have[0], "food"]))  # one populated group plus a possibly empty one
         bad = client.post("/api/lab/experiments", json={"kind": "industry", "params": {
             "periods": period, "selection": {"mode": "full"}}})
         assert bad.status_code == 422
@@ -287,7 +303,7 @@ def test_industry_meta_preferences_and_study_flow(client):
             "periods": period, "strategies": [{"baseline": "metric:roe:desc"}]}})
         assert bad2.status_code == 422
         r = client.post("/api/lab/experiments", json={"kind": "industry", "name": "產業研究測試", "params": {
-            "periods": period, "strategies": [{"baseline": "piotroski"}],
+            "periods": period, "strategies": [{"baseline": "piotroski"}], "industries": study_inds,
             "selection": {"mode": "top_pct", "top_pct": 20}}})
         assert r.status_code == 202, r.text
         j = jobs.wait(r.json()["job_id"], timeout=60)
@@ -296,7 +312,7 @@ def test_industry_meta_preferences_and_study_flow(client):
         e = client.get(f"/api/lab/experiments/{eid}").json()
         assert e["kind"] == "industry" and "panel" not in e["result"]
         assert e["meta"]["metric_settings"]["config_version"] == "metric-defaults-2026-12-13.1"
-        assert e["meta"]["classification"]["version"].startswith("industry-v1")
+        assert e["meta"]["classification"]["version"].startswith("industry-v2")
         assert set(e["tables"]) >= {"matrix", "effectiveness", "quintiles", "portfolio", "conditions", "coverage"}
         long = client.get(f"/api/lab/experiments/{eid}/export", params={"format": "panel"})
         assert long.status_code == 200 and long.text.startswith("experiment_id,period_start")
